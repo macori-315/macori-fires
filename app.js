@@ -34,14 +34,15 @@ function toast(msg) {
 }
 
 /* ---------- router ---------- */
-const routes = { '': home, products: products, product: productDetail, lead: leadForm, leads: leadsView };
+const routes = { '': home, products: products, product: productDetail, lead: leadForm, leads: leadsView, contact: contactView };
 function route() {
   const h = location.hash.replace(/^#\/?/, '');
   let name = h, arg;
   if (h.startsWith('product-')) { name = 'product'; arg = h.slice(8); }
   else if (h.startsWith('lead-')) { name = 'lead'; arg = h.slice(5); }
+  else if (h.startsWith('contact-')) { name = 'contact'; arg = h.slice(8); }
   else if (h === 'home') name = '';
-  document.querySelectorAll('#nav a').forEach(a => a.classList.toggle('active', a.dataset.route === (name === 'product' ? 'products' : name)));
+  document.querySelectorAll('#nav a').forEach(a => a.classList.toggle('active', a.dataset.route === (name === 'product' ? 'products' : name === 'contact' ? 'leads' : name)));
   (routes[name] || home)(arg);
   window.scrollTo(0, 0);
 }
@@ -286,7 +287,7 @@ async function scanCard(file, sync) {
   const msg = $('#scanMsg'), bar = $('#scanBar'), fill = bar.firstElementChild;
   if (window.MACORI_CONFIG && window.MACORI_CONFIG.ocr === false) {
     try {
-      draft.card = render(await loadImage(file), 420, false).toDataURL('image/jpeg', .7);
+      draft.card = render(await loadImage(file), 640, false).toDataURL('image/jpeg', .72);
       const img = view.querySelector('.card-img');
       if (img) img.src = draft.card; else $('.scan').insertAdjacentHTML('afterbegin', `<img class="card-img" src="${draft.card}" alt="Business card">`);
       msg.textContent = 'Photo saved with the lead. Automatic reading of the card text is not available in this preview – type the details below.';
@@ -296,7 +297,7 @@ async function scanCard(file, sync) {
   bar.hidden = false; fill.style.width = '3%'; msg.textContent = 'Reading card… (first scan takes a few seconds)';
   try {
     const im = await loadImage(file);
-    draft.card = render(im, 420, false).toDataURL('image/jpeg', .7);
+    draft.card = render(im, 640, false).toDataURL('image/jpeg', .72);
     const f = await readCard(im, p => fill.style.width = Math.round(5 + p * 95) + '%');
     const set = (id, v) => { if (v && !$('#' + id).value) $('#' + id).value = v; };
     CARD_FIELDS.forEach(k => set(k, f[k]));
@@ -476,16 +477,49 @@ function leadsView() {
 function leadRow(l) {
   const time = new Date(l.createdAt).toLocaleString('en-GB', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' });
   return `<div class="lead"><div class="who">
-      <strong>${esc(l.name || '(no name)')}</strong> <span class="muted">· ${esc([l.title, l.company].filter(Boolean).join(', '))}</span>
+      ${l.card ? `<a href="#contact-${l.id}" class="lthumb" aria-label="Open ${esc(l.name || 'contact')}"><img src="${l.card}" alt="Business card"></a>` : ''}
+      <div class="winfo">
+      <a class="lname" href="#contact-${l.id}"><strong>${esc(l.name || '(no name)')}</strong></a> <span class="muted">· ${esc([l.title, l.company].filter(Boolean).join(', '))}</span>
       <div class="meta">${esc(l.email)}${l.phone ? ' · ' + esc(l.phone) : ''} · ${time} ${l.emailed ? '· <span class="sent">✓ follow-up sent</span>' : ''}</div>
       ${l.notes ? `<div class="meta" style="color:var(--text)">${esc(l.notes)}</div>` : ''}
       <div class="tags">${l.products.map(id => `<span class="tag">${esc(prod(id)?.name || id)}</span>`).join('')}</div>
+      </div>
     </div>
     <div class="row">
       <button class="btn primary small" data-act="mail" data-id="${l.id}" ${l.email ? '' : 'disabled'}>Prepare email</button>
       <button class="btn small" data-act="edit" data-id="${l.id}">Edit</button>
       <button class="btn small danger" data-act="del" data-id="${l.id}">Delete</button>
     </div></div>`;
+}
+function contactView(id) {
+  const l = leads.find(x => x.id === id);
+  if (!l) { location.hash = '#leads'; return; }
+  const when = new Date(l.createdAt).toLocaleString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+  const row = (label, html) => html ? `<div class="crow"><div class="lbl">${label}</div><div>${html}</div></div>` : '';
+  view.innerHTML = `
+    <div class="row"><a class="btn" href="#leads">← Leads</a><span class="spacer"></span>
+      <button class="btn primary" data-act="mail" data-id="${l.id}" ${l.email ? '' : 'disabled'}>Prepare email</button>
+      <button class="btn" data-act="edit" data-id="${l.id}">Edit</button>
+      <button class="btn danger" data-act="del" data-id="${l.id}">Delete</button></div>
+    <div class="contact">
+      ${l.card ? `<img class="ccard" src="${l.card}" alt="Business card" data-zoom>` : ''}
+      <div class="cinfo">
+        <span class="lvl ${l.level}">${esc(LEVELS[l.level]?.label || l.level)}</span>
+        <h1 style="margin:8px 0 2px">${esc(l.name || '(no name)')}</h1>
+        ${row('Job title', esc(l.title))}
+        ${row('Company', esc(l.company))}
+        ${row('Email', l.email ? `<a href="mailto:${esc(l.email)}">${esc(l.email)}</a>` : '')}
+        ${row('Phone', l.phone ? `<a href="tel:${esc(l.phone.replace(/[^\d+]/g, ''))}">${esc(l.phone)}</a>` : '')}
+        ${row('Interested in', l.products.length ? `<div class="tags" style="margin:0">${l.products.map(pid => `<span class="tag">${esc(prod(pid)?.name || pid)}</span>`).join('')}</div>` : '')}
+        ${row('Notes', l.notes ? `<span style="white-space:pre-wrap">${esc(l.notes)}</span>` : '')}
+        ${row('Registered', esc(when))}
+        ${row('Follow-up email', l.emailed ? '<span class="sent">✓ sent</span>' : 'Not sent yet')}
+      </div>
+    </div>`;
+  view.querySelectorAll('[data-act]').forEach(b => b.addEventListener('click', () => {
+    if (b.dataset.act === 'del') confirmDlg(`Delete ${l.name || 'this lead'}?`, 'This cannot be undone.', () => { leads = leads.filter(x => x.id !== id); saveLeads(); toast('Lead deleted'); location.hash = '#leads'; });
+    else leadAction(b.dataset.act, b.dataset.id);
+  }));
 }
 function leadAction(act, id) {
   const l = leads.find(x => x.id === id); if (!l) return;
