@@ -15,6 +15,9 @@ Installable web app (PWA) for an iPad at the Macori stand. English UI. Static fi
 - Offline: `sw.js` precaches the app, vendor files and images. **Bump `V` in `sw.js` on every change and add new
   image/file paths to its precache list**, otherwise iPads keep the old version.
 
+## Tools
+- `tools/merge_leads.py` (+ `tools/LEEME-merge.md`): merges the per-device OneDrive Excel files (`Macori-leads-European-Rotors-2026-<device>.xlsx`) into one `...-MERGED.xlsx`. Run on a PC/Mac with OneDrive synced. Not part of the PWA.
+
 ## Files
 - `index.html`, `styles.css`, `app.js` (all logic, hash routing: `#home`, `#products`, `#product-<id>`, `#lead`, `#lead-<id>`, `#leads`)
 - `data.js` – all product content (`window.MACORI`) plus event name, contact data, OneDrive config. Edit content here.
