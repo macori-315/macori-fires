@@ -19,7 +19,11 @@ const store = {
   set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); return true; } catch { toast('Storage is full – export the Excel now!'); return false; } }
 };
 let leads = store.get('macori.leads', []);
-let settings = store.get('macori.settings', { name: '', role: '', bcc: '', phone: '' });
+let settings = store.get('macori.settings', { name: '', role: '', bcc: '', phone: '', device: '' });
+/* One Excel per device: the file name carries a device label so devices never overwrite each other. */
+function deviceId() { let id = store.get('macori.deviceId', ''); if (!id) { id = Math.random().toString(36).slice(2, 6); store.set('macori.deviceId', id); } return id; }
+function deviceLabel() { const t = (settings.device || '').trim().replace(/[\\/:*?"<>|#%~]+/g, ' ').replace(/\s+/g, '-').replace(/^-+|-+$/g, ''); return t || ('device-' + deviceId()); }
+function odFileName() { const base = (OD.file || 'Macori-leads.xlsx').replace(/\.xlsx$/i, ''); return base + '-' + deviceLabel() + '.xlsx'; }
 const saveLeads = () => { store.set('macori.leads', leads); updateCount(); odQueue(); };
 const updateCount = () => { $('#leadCount').textContent = leads.length; };
 
@@ -504,7 +508,7 @@ async function odSync() {
   odBusy = true; odDirty = false; odSet('sync', 'Saving to OneDrive…');
   try {
     const token = await odToken();
-    const path = [OD.folder || 'European Rotors 2026', OD.file || 'Macori-leads.xlsx'].map(encodeURIComponent).join('/');
+    const path = [OD.folder || 'European Rotors 2026', odFileName()].map(encodeURIComponent).join('/');
     const r = await fetch(`https://graph.microsoft.com/v1.0/me/drive/root:/${path}:/content?@microsoft.graph.conflictBehavior=replace`,
       { method: 'PUT', headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }, body: xlsxBlob() });
     if (!r.ok) throw new Error('Graph ' + r.status);
@@ -526,13 +530,14 @@ $('#btnSettings').addEventListener('click', () => {
   const d = $('#dlg');
   d.innerHTML = `<h2>Settings</h2><p class="muted">Used to sign the follow-up emails.</p>
     <div class="form" style="grid-template-columns:1fr">
+      <div class="field"><label class="lbl">Device name (e.g. iPad stand, iPhone Marta) – names the Excel file</label><input id="sDevice" type="text" value="${esc(settings.device || '')}" placeholder="device-${deviceId()}"></div>
       <div class="field"><label class="lbl">Your name</label><input id="sName" type="text" value="${esc(settings.name)}"></div>
       <div class="field"><label class="lbl">Your role</label><input id="sRole" type="text" value="${esc(settings.role)}"></div>
       <div class="field"><label class="lbl">Your phone</label><input id="sPhone" type="tel" value="${esc(settings.phone)}"></div>
       <div class="field"><label class="lbl">BCC address (copy every follow-up to…)</label><input id="sBcc" type="email" value="${esc(settings.bcc)}" autocapitalize="none"></div>
     </div>
     <h3 style="margin-top:18px">OneDrive</h3>
-    <p class="muted small" id="odInfo">${odEnabled() ? esc(odText || 'Not signed in') + `. Leads are saved automatically to “${esc(OD.folder || 'European Rotors 2026')}”.` : 'Automatic OneDrive saving is not configured in this version.'}</p>
+    <p class="muted small" id="odInfo">${odEnabled() ? esc(odText || 'Not signed in') + `. Leads are saved automatically to “${esc(OD.folder || 'European Rotors 2026')}” as ${esc(odFileName())}.` : 'Automatic OneDrive saving is not configured in this version.'}</p>
     ${odEnabled() ? `<div class="row">${odAccount ? `<button class="btn small" value="odnow">Save now</button><button class="btn small" value="odout">Sign out</button>` : `<button class="btn small dark" value="odin">Sign in to OneDrive</button>`}</div>` : ''}
     <div class="row" style="justify-content:flex-end;margin-top:18px"><button class="btn" value="no">Close</button><button class="btn primary" value="yes">Save</button></div>`;
   d.onclick = e => {
@@ -540,7 +545,7 @@ $('#btnSettings').addEventListener('click', () => {
     if (v === 'odin') return odSignIn();
     if (v === 'odout') return odSignOut();
     if (v === 'odnow') { odDirty = true; odSync(); toast('Saving to OneDrive…'); return; }
-    if (v === 'yes') { settings = { name: $('#sName').value.trim(), role: $('#sRole').value.trim(), phone: $('#sPhone').value.trim(), bcc: $('#sBcc').value.trim() }; store.set('macori.settings', settings); toast('Settings saved'); }
+    if (v === 'yes') { settings = { device: $('#sDevice').value.trim(), name: $('#sName').value.trim(), role: $('#sRole').value.trim(), phone: $('#sPhone').value.trim(), bcc: $('#sBcc').value.trim() }; store.set('macori.settings', settings); toast('Settings saved'); odQueue(); }
     d.close();
   };
   d.showModal();
