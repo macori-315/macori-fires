@@ -73,216 +73,6 @@ window.MACORI = {
      "text": "Perform multiple controlled drops from a single load, giving pilots greater flexibility to adapt water delivery to different firefighting requirements."
     }
    ],
-   "table": {
-    "title": "Models, capacities and dimensions",
-    "cols": [
-     "Series",
-     "Model",
-     "Capacity (L)",
-     "US gal",
-     "A – Ø (mm)",
-     "B (mm)",
-     "C (mm)",
-     "D (mm)*",
-     "Empty weight (kg)",
-     "Empty weight (lb)"
-    ],
-    "rows": [
-     [
-      "S",
-      "BK04",
-      "400",
-      "106",
-      "942",
-      "714",
-      "3398",
-      "4737",
-      "50",
-      "110"
-     ],
-     [
-      "S",
-      "BK05",
-      "500",
-      "132",
-      "1016",
-      "778",
-      "3395",
-      "4798",
-      "51",
-      "112"
-     ],
-     [
-      "S",
-      "BK06",
-      "600",
-      "159",
-      "1080",
-      "834",
-      "3393",
-      "4852",
-      "53",
-      "117"
-     ],
-     [
-      "S",
-      "BK07",
-      "700",
-      "185",
-      "1136",
-      "883",
-      "3390",
-      "4898",
-      "55",
-      "121"
-     ],
-     [
-      "M",
-      "BK08",
-      "800",
-      "211",
-      "1188",
-      "928",
-      "3387",
-      "5077",
-      "56",
-      "123"
-     ],
-     [
-      "M",
-      "BK09",
-      "900",
-      "238",
-      "1236",
-      "968",
-      "3385",
-      "4978",
-      "58",
-      "128"
-     ],
-     [
-      "M",
-      "BK10",
-      "1000",
-      "264",
-      "1280",
-      "1007",
-      "3382",
-      "5014",
-      "62",
-      "137"
-     ],
-     [
-      "M",
-      "BK12",
-      "1200",
-      "317",
-      "1360",
-      "1074",
-      "3378",
-      "5077",
-      "64",
-      "141"
-     ],
-     [
-      "L",
-      "BK14",
-      "1400",
-      "370",
-      "1430",
-      "1116",
-      "5306",
-      "7117",
-      "70",
-      "154"
-     ],
-     [
-      "L",
-      "BK16",
-      "1600",
-      "423",
-      "1496",
-      "1172",
-      "5303",
-      "7170",
-      "76",
-      "168"
-     ],
-     [
-      "L",
-      "BK20",
-      "2000",
-      "528",
-      "1612",
-      "1271",
-      "5298",
-      "7264",
-      "90",
-      "198"
-     ],
-     [
-      "L",
-      "BK25",
-      "2500",
-      "660",
-      "1496",
-      "1377",
-      "5292",
-      "7364",
-      "93",
-      "205"
-     ],
-     [
-      "XL",
-      "BK30",
-      "3000",
-      "793",
-      "1846",
-      "1469",
-      "5287",
-      "7451",
-      "95",
-      "209"
-     ],
-     [
-      "XL",
-      "BK35",
-      "3500",
-      "925",
-      "1944",
-      "1551",
-      "5381",
-      "7627",
-      "100",
-      "220"
-     ],
-     [
-      "XL",
-      "BK40",
-      "4000",
-      "1057",
-      "2032",
-      "1625",
-      "5276",
-      "7596",
-      "104",
-      "229"
-     ],
-     [
-      "XL",
-      "BK50",
-      "5000",
-      "1321",
-      "2188",
-      "1756",
-      "5273",
-      "7724",
-      "118",
-      "260"
-     ]
-    ],
-    "note": "*Dimension D refers to the MultiDrop version; for SingleDrop consider 90 mm less (S, M series datasheets). Empty weights are based on the SingleDrop configuration; figures may vary slightly due to manufacturing tolerances. Dimensions from MACORI datasheets. Custom capacities on request at info@macori.tech."
-   },
    "accessories": [
     {
      "title": "Shallow Pump",
@@ -318,7 +108,6 @@ window.MACORI = {
     "img/products/bucket/08.jpg",
     "img/products/bucket/09.jpg",
     "img/products/bucket/10.jpg",
-    "img/products/bucket/11.jpg",
     "img/products/bucket/12.jpg",
     "img/products/bucket/13.jpg",
     "img/products/bucket/14.jpg",
@@ -352,56 +141,6 @@ window.MACORI = {
     {
      "title": "Datasheet XL-Series (3000–5000 L)",
      "image": "img/docs/datasheet-bucket-XL.jpg"
-    }
-   ],
-   "tables": [
-    {
-     "title": "Materials",
-     "cols": [
-      "Part",
-      "Material"
-     ],
-     "rows": [
-      [
-       "Shell",
-       "High resistance laminated fabric"
-      ],
-      [
-       "Lifting system",
-       "Technical textile fibre"
-      ],
-      [
-       "Bottom gate",
-       "Stainless steel double flap valve"
-      ],
-      [
-       "Trigger head",
-       "Machined aluminium structure"
-      ],
-      [
-       "Frame",
-       "Tubular structure with machined aluminium master link"
-      ]
-     ],
-     "note": ""
-    },
-    {
-     "title": "Valve kits – electrical",
-     "cols": [
-      "Kit",
-      "Details"
-     ],
-     "rows": [
-      [
-       "SingleDrop Valve Kit (SDK)",
-       "Double flap valve that fully opens upon pushing the release button; the whole water volume is released at once. Trigger head: solenoid-activated release through a 28 VDC input pulse (5 A)."
-      ],
-      [
-       "MultiDrop Valve Kit (MDK)",
-       "Double flap valve actuated by a pneumatic master cylinder; can be opened and closed at will. Trigger head: pressure tank and electrovalve operating the master cylinder through a 28 VDC pulse (5 A). Compressor module in the aircraft: 32 A / 28 VDC (S and M series), 40 A / 28 VDC (L and XL series)."
-      ]
-     ],
-     "note": ""
     }
    ],
    "benefits": [
@@ -496,67 +235,6 @@ window.MACORI = {
      ]
     }
    ],
-   "table": {
-    "title": "Technical data",
-    "cols": [
-     "Specification",
-     "P-Model",
-     "Q-Model"
-    ],
-    "rows": [
-     [
-      "Tank capacity",
-      "800 L / 211,4 US gal",
-      "800 L / 211,4 US gal"
-     ],
-     [
-      "Empty weight",
-      "170 kg / 375 lb",
-      "206 kg / 454 lb"
-     ],
-     [
-      "Full weight",
-      "937 kg",
-      "935 kg"
-     ],
-     [
-      "Engine",
-      "Honda GX-160",
-      "Honda GX-390"
-     ],
-     [
-      "Engine power",
-      "4,8 hp",
-      "11,7 hp"
-     ],
-     [
-      "Maximum pressure",
-      "36 bar / 522 PSI",
-      "16 bar / 232 PSI"
-     ],
-     [
-      "Water flow",
-      "35 L/min",
-      "(1) High-pressure nozzle: 5-10 L/min / 1,32-2,64 US gpm\n(2) Forestry nozzle: 19-150 L/min / 5,02-39,63 US gpm"
-     ],
-     [
-      "Working range",
-      "Up to 40 min",
-      "Up to 70 min (1) / 15 min (2)"
-     ],
-     [
-      "Fuel",
-      "Gasoline",
-      "Gasoline"
-     ],
-     [
-      "Dimensions",
-      "Ø 1362 x 1670 mm (B 850 mm)",
-      "Ø 1362 x 1670 mm (B 850 mm)"
-     ]
-    ],
-    "note": "Pressure, flow rate and operating time may vary depending on the nozzle configuration and water flow adjustment."
-   },
    "videos": [
     {
      "type": "youtube",
@@ -571,7 +249,6 @@ window.MACORI = {
    ],
    "images": [
     "img/products/hydrokit/01.jpg",
-    "img/products/hydrokit/00.jpg",
     "img/products/hydrokit/02.jpg",
     "img/products/hydrokit/03.jpg",
     "img/products/hydrokit/04.jpg",
@@ -602,30 +279,6 @@ window.MACORI = {
     {
      "title": "Datasheet Hydrokit",
      "image": "img/docs/datasheet-hydrokit.jpg"
-    }
-   ],
-   "tables": [
-    {
-     "title": "Materials",
-     "cols": [
-      "Part",
-      "Material"
-     ],
-     "rows": [
-      [
-       "Tank",
-       "Polypropylene"
-      ],
-      [
-       "Frame",
-       "CNC aluminium"
-      ],
-      [
-       "Landing gear",
-       "Delrin"
-      ]
-     ],
-     "note": ""
     }
    ]
   },
@@ -686,88 +339,6 @@ window.MACORI = {
      "text": "Covers vegetation and exposed surfaces with foam to help protect vulnerable areas from approaching flames."
     }
    ],
-   "table": {
-    "title": "Technical data",
-    "cols": [
-     "Specification",
-     "LEO System"
-    ],
-    "rows": [
-     [
-      "Water capacity",
-      "800 L / 211 US gal"
-     ],
-     [
-      "Foam concentrate capacity",
-      "80 L / 21,1 US gal"
-     ],
-     [
-      "Foam percentage",
-      "0,1-1 %"
-     ],
-     [
-      "Working pressure",
-      "2-6 bar / 29-87 PSI"
-     ],
-     [
-      "Maximum flow rate",
-      "26,70 L/sec"
-     ],
-     [
-      "Filling time",
-      "3 sec"
-     ],
-     [
-      "Emergency water drop",
-      "Partial or total"
-     ],
-     [
-      "Engine power",
-      "27 kW"
-     ],
-     [
-      "Fuel",
-      "Gasoline"
-     ],
-     [
-      "Fuel tank capacity",
-      "7 L / 1,85 US gal"
-     ],
-     [
-      "Voltage",
-      "12 VDC"
-     ],
-     [
-      "Communications",
-      "Radio frequency per control box: 868, 434 or 915 MHz"
-     ],
-     [
-      "Empty weight",
-      "260 kg / 573 lb"
-     ],
-     [
-      "Full weight",
-      "1147 kg / 2528,7 lb"
-     ],
-     [
-      "Float diameter (A)",
-      "1524 mm / 5 ft"
-     ],
-     [
-      "Tank diameter (B)",
-      "1212 mm / 3,67 ft"
-     ],
-     [
-      "Tank height (C)",
-      "1229 mm / 4,03 ft"
-     ],
-     [
-      "Total height (D)",
-      "1701 mm / 5,58 ft"
-     ]
-    ],
-    "note": ""
-   },
    "videos": [
     {
      "type": "youtube",
@@ -777,7 +348,6 @@ window.MACORI = {
    ],
    "images": [
     "img/products/leo/00.jpg",
-    "img/products/leo/25.jpg",
     "img/products/leo/01.jpg",
     "img/products/leo/02.jpg",
     "img/products/leo/04.jpg",
@@ -807,34 +377,6 @@ window.MACORI = {
     {
      "title": "Datasheet LEO System",
      "image": "img/docs/datasheet-leo.jpg"
-    }
-   ],
-   "tables": [
-    {
-     "title": "Materials",
-     "cols": [
-      "Part",
-      "Material"
-     ],
-     "rows": [
-      [
-       "Tank",
-       "High density polyethylene (HDPE)"
-      ],
-      [
-       "Frame",
-       "Aluminium"
-      ],
-      [
-       "Float",
-       "Polystyrene foam with polyurethane coating"
-      ],
-      [
-       "Support (landing gear)",
-       "Stainless steel"
-      ]
-     ],
-     "note": ""
     }
    ],
    "benefits": [
@@ -889,64 +431,6 @@ window.MACORI = {
      "text": "Stabilising feet and tie points for fixing the tank on unprepared ground."
     }
    ],
-   "table": {
-    "title": "Technical data",
-    "cols": [
-     "Specification",
-     "Fire Tank"
-    ],
-    "rows": [
-     [
-      "Tank capacity",
-      "6000 L / 1585 US gal"
-     ],
-     [
-      "Empty weight",
-      "397 kg / 875 lb"
-     ],
-     [
-      "Full weight",
-      "6397 kg / 14102,97 lb"
-     ],
-     [
-      "Tank diameter (A)",
-      "2000 mm / 6,56 ft"
-     ],
-     [
-      "Total exterior length (B)",
-      "2140 mm / 7,05 ft"
-     ],
-     [
-      "Tank height (C)",
-      "2000 mm / 6,56 ft"
-     ],
-     [
-      "Total height (D)",
-      "2125 mm / 6,95 ft"
-     ],
-     [
-      "Outlets",
-      "2 × 4”"
-     ],
-     [
-      "Drain holes",
-      "3"
-     ],
-     [
-      "Lifting / rigging points",
-      "4"
-     ],
-     [
-      "Filtration",
-      "Large filtration surface"
-     ],
-     [
-      "Opening",
-      "Large open top, Ø 2 m"
-     ]
-    ],
-    "note": ""
-   },
    "accessories": [
     {
      "title": "Motor Pump",
@@ -956,7 +440,6 @@ window.MACORI = {
    "videos": [],
    "images": [
     "img/products/firetank/00.jpg",
-    "img/products/firetank/03.jpg",
     "img/products/firetank/01.jpg",
     "img/products/firetank/02.jpg",
     "img/products/firetank/14.jpg",
@@ -975,26 +458,6 @@ window.MACORI = {
     {
      "title": "Datasheet Fire Tank",
      "image": "img/docs/datasheet-firetank.jpg"
-    }
-   ],
-   "tables": [
-    {
-     "title": "Materials",
-     "cols": [
-      "Part",
-      "Material"
-     ],
-     "rows": [
-      [
-       "Tank",
-       "Polypropylene"
-      ],
-      [
-       "Landing gear",
-       "Nylon"
-      ]
-     ],
-     "note": ""
     }
    ]
   },

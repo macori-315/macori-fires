@@ -52,7 +52,7 @@ function home() {
   view.innerHTML = `
     <section class="hero">
       <img class="logo" src="img/logo-white.png" alt="Macori">
-      <p>${esc(D.event)} – aerial firefighting equipment. Tap a product to see the technical data, or register a new contact.</p>
+      <p>${esc(D.event)} – aerial firefighting equipment. Tap a product to see its information, or register a new contact.</p>
       <div class="row" style="position:relative;z-index:1">
         <a class="btn primary" href="#products">Browse products</a>
         <a class="btn" style="background:#fff" href="#lead">+ New lead</a>
@@ -89,14 +89,17 @@ const cardsGrid = (items, withNum) => `<div class="cards">${items.map((f, i) => 
 function productDetail(id) {
   const p = prod(id); if (!p) return products();
   const idx = D.products.findIndex(x => x.id === id);
-  const empty = !p.images.length && !p.lead && !p.features?.length;
+  const media = [...(p.videos || []).filter(v => v.type === 'youtube').map(v => ({ video: v })), ...p.images.map(src => ({ src }))];
+  const empty = !media.length && !p.lead && !p.features?.length;
   const T = p.sectionsTitle || {};
   view.innerHTML = `
     <div class="pager">${D.products.map(x => `<a class="pill ${x.id === id ? 'on' : ''}" href="#product-${x.id}">${esc(x.name)}</a>`).join('')}</div>
     <div class="detail">
       <div class="gallery">
-        <div class="main" id="gMain">${p.images[0] ? `<img src="${esc(p.images[0])}" alt="${esc(p.name)}">` : placeholder('Images coming soon', true)}</div>
-        ${p.images.length > 1 ? `<div class="thumbs">${p.images.map((s, i) => `<img src="${esc(s)}" data-i="${i}" class="${i ? '' : 'on'}" alt="" loading="lazy">`).join('')}</div>` : ''}
+        <div class="main" id="gMain">${media[0] ? mediaHtml(media[0], p.name) : placeholder('Images coming soon', true)}</div>
+        ${media.length > 1 ? `<div class="thumbs">${media.map((m, i) => m.video
+          ? `<button type="button" data-i="${i}" class="vthumb ${i ? '' : 'on'}" aria-label="Video: ${esc(m.video.title || '')}" style="background-image:url(https://i.ytimg.com/vi/${esc(m.video.id)}/mqdefault.jpg)"><span>▶</span></button>`
+          : `<img src="${esc(m.src)}" data-i="${i}" class="${i ? '' : 'on'}" alt="" loading="lazy">`).join('')}</div>` : ''}
       </div>
       <div>
         <h1>${esc(p.name)}</h1>
@@ -107,7 +110,6 @@ function productDetail(id) {
         ${empty ? `<p class="muted">Product information coming soon.</p>` : ''}
         <div class="row" style="margin-top:14px">
           <a class="btn primary" href="#lead" id="goLead">Register interest</a>
-          ${p.url ? `<a class="btn" href="${esc(p.url)}" target="_blank" rel="noopener">View on macori.tech</a>` : ''}
         </div>
         ${(p.datasheets?.length || p.flyerPdf) ? `<h3 style="margin-top:18px">Documents (PDF)</h3><div class="row">${(p.datasheets || []).map(d => `<button class="btn dark small" data-doc="${esc(d.image)}" data-title="${esc(d.title)}">${esc(d.title)}</button>`).join('')}${p.flyerPdf ? `<a class="btn small" href="${esc(p.flyerPdf)}" target="_blank" rel="noopener">Flyer</a>` : ''}</div>` : ''}
       </div>
@@ -118,12 +120,9 @@ function productDetail(id) {
         <div><h3>${esc(v.title)}</h3><p>${esc(v.text)}</p></div></div>`).join('')}</div>`) : ''}
     ${p.configs?.length ? sec(T.configs || 'Configurations', (p.configsIntro ? `<p>${esc(p.configsIntro)}</p>` : '') + cardsGrid(p.configs)) : ''}
     ${p.applications?.length ? sec('Applications', cardsGrid(p.applications)) : ''}
-    ${p.table ? sec(p.table.title || 'Technical data', tableHtml(p.table)) : ''}
-    ${(p.tables || []).map(t => sec(t.title, tableHtml(t))).join('')}
     ${p.benefits?.length ? sec('Benefits', `<ul class="feat big">${p.benefits.map(b => `<li>${esc(b)}</li>`).join('')}</ul>`) : ''}
     ${p.accessories?.length ? sec('Accessories', (p.accessoriesIntro ? `<p>${esc(p.accessoriesIntro)}</p>` : '') + cardsGrid(p.accessories)) : ''}
     ${p.flyerImages?.length ? sec('Flyer', `<div class="flyer">${p.flyerImages.map(f => `<img src="${esc(f)}" alt="${esc(p.name)} flyer" loading="lazy" data-zoom>`).join('')}</div>`) : ''}
-    ${p.videos?.length ? sec('Videos', `<div class="videos">${p.videos.map(videoHtml).join('')}</div>`) : ''}
     <div class="endcta"><button class="btn primary big" id="goLead2">Register interest in ${esc(p.name)}</button></div>
     <div class="row" style="margin-top:22px">
       ${idx > 0 ? `<a class="btn" href="#product-${D.products[idx - 1].id}">← ${esc(D.products[idx - 1].name)}</a>` : ''}
@@ -131,21 +130,30 @@ function productDetail(id) {
       ${idx < D.products.length - 1 ? `<a class="btn" href="#product-${D.products[idx + 1].id}">${esc(D.products[idx + 1].name)} →</a>` : ''}
     </div>`;
   const thumbs = view.querySelector('.thumbs');
+  const showMedia = i => {
+    $('#gMain').innerHTML = mediaHtml(media[i], p.name);
+    if (thumbs) thumbs.querySelectorAll('[data-i]').forEach(im => im.classList.toggle('on', im.dataset.i === String(i)));
+  };
   if (thumbs) thumbs.addEventListener('click', e => {
-    const i = e.target.dataset.i; if (i == null) return;
-    $('#gMain').innerHTML = `<img src="${esc(p.images[i])}" alt="">`;
-    thumbs.querySelectorAll('img').forEach(im => im.classList.toggle('on', im.dataset.i === i));
+    const t = e.target.closest('[data-i]'); if (!t) return;
+    showMedia(+t.dataset.i);
+  });
+  $('#gMain').addEventListener('click', e => {   // poster -> play the video inside the app
+    const b = e.target.closest('[data-play]'); if (!b) return;
+    b.parentElement.innerHTML = videoFrame(b.dataset.play, b.dataset.title, true);
   });
   const goLead = e => { e.preventDefault(); sessionStorage.setItem('macori.preselect', p.id); location.hash = '#lead'; };
   $('#goLead').addEventListener('click', goLead); $('#goLead2').addEventListener('click', goLead);
 }
-const EMBED = !(window.MACORI_CONFIG && window.MACORI_CONFIG.embedVideos === false);
-function videoHtml(v) {
-  if (v.type === 'youtube' && !EMBED) return `<a class="vlink" href="https://www.youtube.com/watch?v=${esc(v.id)}" target="_blank" rel="noopener"><span class="play">▶</span><span><strong>${esc(v.title || 'Watch video')}</strong><br><small>Opens on YouTube</small></span></a>`;
-  return v.type === 'youtube'
-    ? `<div class="vid"><iframe src="https://www.youtube-nocookie.com/embed/${esc(v.id)}" title="${esc(v.title || '')}" allow="fullscreen; picture-in-picture" allowfullscreen loading="lazy"></iframe>
-       <a class="small" href="https://www.youtube.com/watch?v=${esc(v.id)}" target="_blank" rel="noopener">${esc(v.title || 'Open on YouTube')} ↗ (needs internet)</a></div>`
-    : `<video src="${esc(v.src)}" controls playsinline preload="metadata"></video>`;
+const videoFrame = (id, title, auto) => `<iframe src="https://www.youtube-nocookie.com/embed/${esc(id)}?rel=0&playsinline=1${auto ? '&autoplay=1' : ''}" title="${esc(title || '')}"
+  referrerpolicy="strict-origin-when-cross-origin" allow="autoplay; fullscreen; picture-in-picture; encrypted-media" allowfullscreen></iframe>`;
+function videoHtml(v) { return `<div class="vid">${videoFrame(v.id, v.title)}</div>`; }
+function mediaHtml(m, name) {
+  if (!m.video) return `<img src="${esc(m.src)}" alt="${esc(name)}">`;
+  const v = m.video;
+  return `<div class="vposter" style="background-image:url(https://i.ytimg.com/vi/${esc(v.id)}/hqdefault.jpg)">
+    <button type="button" class="vplay" data-play="${esc(v.id)}" data-title="${esc(v.title || '')}" aria-label="Play video"><span>▶</span></button>
+    <div class="vcap">${esc(v.title || 'Video')} · needs internet</div></div>`;
 }
 function openDoc(src, title) {
   const d = $('#dlg'); d.className = 'docviewer'; let z = 1;
@@ -186,7 +194,7 @@ function leadForm(editId) {
     <h1>${editing ? 'Edit lead' : 'New lead'}</h1>
     <div class="scan">
       ${d.card ? `<img class="card-img" src="${d.card}" alt="Business card">` : ''}
-      <div class="msg"><strong>Scan business card</strong><div class="muted" id="scanMsg">Take a photo of the card and the fields fill in automatically. You can correct anything below.</div>
+      <div class="msg"><strong>Scan business card</strong><div class="muted" id="scanMsg">Take a photo of the card – flat, in good light, with the card filling the frame – and the fields fill in automatically. Please check them.</div>
         <div class="bar" id="scanBar" hidden><i></i></div></div>
       <label class="btn dark" for="cardFile">Take photo</label>
       <input id="cardFile" type="file" accept="image/*" capture="environment" hidden>
@@ -230,12 +238,12 @@ function leadForm(editId) {
 }
 
 /* ---------- business-card OCR ---------- */
-let worker = null;
-async function getWorker(onProgress) {
+let worker = null, ocrProgress = null;
+async function getWorker() {
   if (!worker) {
     worker = await Tesseract.createWorker('eng', 1, {
       workerPath: 'vendor/worker.min.js', corePath: 'vendor/core/', langPath: 'vendor/lang/', workerBlobURL: false,
-      logger: m => onProgress && m.status === 'recognizing text' && onProgress(m.progress)
+      logger: m => ocrProgress && m.status === 'recognizing text' && ocrProgress(m.progress)
     });
   }
   return worker;
@@ -246,15 +254,33 @@ function loadImage(file) {
 function render(im, maxSide, gray) {
   const k = Math.min(1, maxSide / Math.max(im.width, im.height));
   const c = document.createElement('canvas'); c.width = Math.round(im.width * k); c.height = Math.round(im.height * k);
-  const x = c.getContext('2d'); x.drawImage(im, 0, 0, c.width, c.height);
-  if (gray) { // grayscale + contrast stretch helps OCR on glossy cards
-    const id = x.getImageData(0, 0, c.width, c.height), p = id.data; let lo = 255, hi = 0;
-    for (let i = 0; i < p.length; i += 4) { const g = .299 * p[i] + .587 * p[i + 1] + .114 * p[i + 2]; p[i] = g; if (g < lo) lo = g; if (g > hi) hi = g; }
+  const x = c.getContext('2d'); x.imageSmoothingQuality = 'high'; x.drawImage(im, 0, 0, c.width, c.height);
+  if (gray) { // grayscale + contrast stretch (1st-99th percentile) helps OCR on glossy / low-contrast cards
+    const id = x.getImageData(0, 0, c.width, c.height), p = id.data, hist = new Uint32Array(256);
+    for (let i = 0; i < p.length; i += 4) { const g = Math.round(.299 * p[i] + .587 * p[i + 1] + .114 * p[i + 2]); p[i] = g; hist[g]++; }
+    const n = p.length / 4; let lo = 0, hi = 255, acc = 0;
+    for (let v = 0; v < 256; v++) { acc += hist[v]; if (acc >= n * .01) { lo = v; break; } }
+    acc = 0; for (let v = 255; v >= 0; v--) { acc += hist[v]; if (acc >= n * .01) { hi = v; break; } }
     const s = 255 / Math.max(1, hi - lo);
     for (let i = 0; i < p.length; i += 4) { const g = Math.max(0, Math.min(255, (p[i] - lo) * s)); p[i] = p[i + 1] = p[i + 2] = g; }
     x.putImageData(id, 0, 0);
   }
   return c;
+}
+const CARD_FIELDS = ['name', 'company', 'title', 'email', 'phone'];
+async function readCard(im, onProgress) {
+  const img = render(im, 2400, true), w = await getWorker();
+  const texts = [], passes = [3, 11, 6]; let f = {};
+  for (let i = 0; i < passes.length; i++) {
+    // 3 = automatic layout (clean lines), 11 = sparse text (finds scattered / light-on-dark text), 6 = single block (only if still incomplete)
+    if (i === 2 && CARD_FIELDS.filter(k => f[k]).length >= 5) break;
+    ocrProgress = p => onProgress((i + p) / passes.length);
+    await w.setParameters({ tessedit_pageseg_mode: String(passes[i]), preserve_interword_spaces: '1', user_defined_dpi: '300' });
+    texts.push((await w.recognize(img)).data.text);
+    f = parseCard(texts);
+  }
+  ocrProgress = null;
+  return f;
 }
 async function scanCard(file, sync) {
   const msg = $('#scanMsg'), bar = $('#scanBar'), fill = bar.firstElementChild;
@@ -271,14 +297,12 @@ async function scanCard(file, sync) {
   try {
     const im = await loadImage(file);
     draft.card = render(im, 420, false).toDataURL('image/jpeg', .7);
-    const w = await getWorker(p => fill.style.width = Math.round(5 + p * 95) + '%');
-    const { data } = await w.recognize(render(im, 1800, true));
-    const f = parseCard(data.text);
+    const f = await readCard(im, p => fill.style.width = Math.round(5 + p * 95) + '%');
     const set = (id, v) => { if (v && !$('#' + id).value) $('#' + id).value = v; };
-    set('name', f.name); set('company', f.company); set('title', f.title); set('email', f.email); set('phone', f.phone);
+    CARD_FIELDS.forEach(k => set(k, f[k]));
     sync();
-    const n = ['name', 'company', 'title', 'email', 'phone'].filter(k => f[k]).length;
-    msg.textContent = n ? `Done – ${n} fields detected. Please check them.` : 'Could not read the card clearly. Try again with better light, or type the details.';
+    const n = CARD_FIELDS.filter(k => f[k]).length;
+    msg.textContent = n ? `Done – ${n} of 5 fields detected. Please check them.` : 'Could not read the card clearly. Try again with better light, or type the details.';
     const img = view.querySelector('.card-img');
     if (img) img.src = draft.card; else $('.scan').insertAdjacentHTML('afterbegin', `<img class="card-img" src="${draft.card}" alt="Business card">`);
   } catch (err) {
@@ -286,31 +310,135 @@ async function scanCard(file, sync) {
   }
   fill.style.width = '100%'; setTimeout(() => bar.hidden = true, 600);
 }
-function parseCard(text) {
-  const lines = text.split(/\r?\n/).map(l => l.replace(/[|_]/g, ' ').replace(/\s+/g, ' ').trim()).filter(l => l.length > 1);
+
+/* --- card text parsing (tolerant of typical OCR slips) --- */
+const squash = s => (s || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9]/g, '');
+function lcs(a, b) { // longest common substring length
+  let best = 0, prev = new Array(b.length + 1).fill(0);
+  for (let i = 1; i <= a.length; i++) { const cur = new Array(b.length + 1).fill(0); for (let j = 1; j <= b.length; j++) if (a[i - 1] === b[j - 1]) { cur[j] = prev[j - 1] + 1; if (cur[j] > best) best = cur[j]; } prev = cur; }
+  return best;
+}
+function lev(a, b) {
+  const d = Array.from({ length: a.length + 1 }, (_, i) => [i, ...new Array(b.length).fill(0)]);
+  for (let j = 1; j <= b.length; j++) d[0][j] = j;
+  for (let i = 1; i <= a.length; i++) for (let j = 1; j <= b.length; j++) d[i][j] = Math.min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+  return d[a.length][b.length];
+}
+const ADDR_RE = /\b(street|st\.|road|rd\.?|avenue|av\.?|avda|calle|c\/|strasse|straße|str\.|rue|via|plaza|platz|carrer|paseo|boulevard|blvd|po box|zip|floor|suite)\b/i;
+const TITLE_RE = /\b(manager|director|engineer|ceo|cto|coo|cfo|pilot|head|chief|sales|operations|officer|president|owner|founder|partner|responsible|commander|captain|supervisor|coordinator|specialist|consultant|executive|procurement|purchas|technician|chef|leiter|directeur|gerente|jefe|vp|vice|lead|advisor|adviser|inspector|instructor|analyst|assistant|representative|account|business|development|marketing|general|managing|logistics|fleet|training)\b/i;
+const COMP_RE = /\b(ltd|llc|gmbh|inc|s\.?l\.?u?|s\.?a\.?|s\.?r\.?l\.?|ag|bv|oy|ab|as|aps|kft|spa|sas|corp|co\.|company|group|aviation|aero|air|helicopters?|heli|helis|rescue|fire|firefighting|services|systems|industries|airlines|police|forest|forestry|national|ministry|department|brigade|emergency|protection|civil|equipment|technologies|solutions)\b/i;
+function parseCard(input) {
+  const texts = Array.isArray(input) ? input : [input];
+  const parsed = texts.map(parseCardText);
+  const all = texts.join('\n');
   const out = { name: '', company: '', title: '', email: '', phone: '' };
-  const used = new Set();
-  const mail = text.match(/[A-Za-z0-9._%+-]+\s?@\s?[A-Za-z0-9.-]+\.[A-Za-z]{2,}/);
-  if (mail) out.email = mail[0].replace(/\s/g, '').toLowerCase();
-  lines.forEach((l, i) => { if (/@/.test(l) || /^(www\.|https?:)/i.test(l)) used.add(i); });
-  lines.forEach((l, i) => {
-    if (out.phone || /@/.test(l)) return;
-    const m = l.match(/(?:^|\b)(?:t|tel|mob|mobile|phone|m|cell)?\.?:?\s*(\+?\d[\d\s().\-\/]{7,}\d)/i);
-    if (m && m[1].replace(/\D/g, '').length >= 8) { out.phone = m[1].trim(); used.add(i); }
-  });
-  const titleRe = /\b(manager|director|engineer|ceo|cto|coo|cfo|pilot|head|chief|sales|operations|officer|president|owner|founder|partner|responsible|commander|captain|supervisor|coordinator|specialist|consultant|executive|procurement|purchas|technician|chef|leiter|directeur|gerente|jefe)\b/i;
-  const compRe = /\b(ltd|llc|gmbh|inc|s\.?l\.?|s\.?a\.?|s\.?r\.?l\.?|ag|bv|oy|ab|as|corp|co\.|company|group|aviation|aero|air|helicopters?|heli|rescue|fire|services|systems|industries|airlines|police|forest|national|ministry|department)\b/i;
-  lines.forEach((l, i) => { if (!out.title && !used.has(i) && titleRe.test(l) && !/\d{4,}/.test(l)) { out.title = l; used.add(i); } });
-  lines.forEach((l, i) => { if (!out.company && !used.has(i) && compRe.test(l) && !/\d{4,}/.test(l)) { out.company = l; used.add(i); } });
-  lines.forEach((l, i) => {
-    if (out.name || used.has(i)) return;
-    const w = l.replace(/^(mr|mrs|ms|dr|ing)\.?\s+/i, '').split(' ');
-    if (w.length >= 2 && w.length <= 4 && /^[\p{Lu}][\p{L}'’.\-]+$/u.test(w[0]) && w.every(x => /^[\p{L}'’.\-]+$/u.test(x)) && !compRe.test(l)) { out.name = l; used.add(i); }
-  });
+  // cleaner layout passes (first) win for name / company / title; later passes only fill gaps
+  const LEGAL = /\b(AB|AG|GmbH|Ltd\.?|LLC|S\.?L\.?U?|S\.?A\.?|SRL|BV|OY|Inc\.?|SAS|SpA|ApS|Oy)$/;
+  for (const k of ['name', 'company', 'title']) {
+    let c = parsed.map(p => p[k]).filter(Boolean);
+    c = c.filter(v => !c.some(o => o !== v && squash(o).length > squash(v).length && squash(o).includes(squash(v))));   // keep the most complete version
+    out[k] = (k === 'company' && c.find(v => LEGAL.test(v))) || c[0] || '';
+  }
+  out.email = pickEmail(all, parsed);
+  out.phone = pickPhone(all);
+  // company fallback from the e-mail domain
   if (!out.company) {
     const dom = (out.email.split('@')[1] || '').split('.')[0];
-    if (dom && !/^(gmail|hotmail|outlook|yahoo|icloud|live|gmx|web|protonmail)$/.test(dom)) out.company = dom.charAt(0).toUpperCase() + dom.slice(1);
+    if (dom && !/^(gmail|hotmail|outlook|yahoo|icloud|live|gmx|web|protonmail|msn|aol|telefonica|movistar|orange)$/.test(dom)) out.company = dom.charAt(0).toUpperCase() + dom.slice(1);
   }
+  return out;
+}
+function cleanLines(text) {
+  return text.split(/\r?\n/).map(l => l
+    .replace(/(\p{L})[|\]\[!](?=\s|$)/gu, '$1I')      // "KOWALSK]" -> "KOWALSKI"
+    .replace(/[|_~•·¦]/g, ' ').replace(/\s+/g, ' ').trim()).filter(l => l.length > 1);
+}
+function emailCandidates(text) {
+  const c = [];
+  // direct matches (also with stray spaces around @ or dots)
+  for (const m of text.matchAll(/[A-Za-z0-9][A-Za-z0-9._%+\-]*\s?@\s?[A-Za-z0-9][A-Za-z0-9.\-]*\.[A-Za-z]{2,}/g)) c.push(m[0].replace(/\s/g, '').toLowerCase());
+  // OCR often reads "." as a space: "anna kowalski@nordicfire se"
+  for (const l of text.split(/\r?\n/)) {
+    const m = l.match(/([A-Za-z0-9._%+\-]+(?: [A-Za-z0-9._%+\-]+){0,2})\s?@\s?([A-Za-z0-9.\-]+(?: [A-Za-z0-9.\-]+){0,3})/);
+    if (!m) continue;
+    const local = m[1].trim().replace(/ /g, '.').toLowerCase(), dom = m[2].trim().replace(/ /g, '.').replace(/^\.+|\.+$/g, '').toLowerCase();
+    if (/\.[a-z]{2,}$/.test(dom)) c.push(`${local}@${dom}`);
+  }
+  return c;
+}
+function pickEmail(all, parsed) {
+  const cands = emailCandidates(all);
+  // websites printed on the card give the reliable spelling of the domain
+  const webs = [...all.matchAll(/(?:www\.|https?:\/\/)\s?([A-Za-z0-9\-]+(?:\.[A-Za-z0-9\-]+)*\.[A-Za-z]{2,})/gi)].map(m => m[1].toLowerCase());
+  const score = e => { const d = e.split('@')[1]; let s = /^[a-z0-9._%+\-]+@[a-z0-9\-]+(\.[a-z0-9\-]+)*\.[a-z]{2,}$/.test(e) ? 10 : 0; if (webs.some(w => w === d || w.endsWith('.' + d))) s += 5; s += cands.filter(x => x === e).length; return s; };
+  let best = cands.sort((a, b) => score(b) - score(a))[0] || '';
+  if (best) { const [loc, dom] = best.split('@'), w = webs.find(x => lev(x, dom) <= 2 && x !== dom); if (w) best = loc + '@' + w; }
+  // domain damaged by OCR (e.g. "alpenheli-de", "alpenhe") but printed correctly as a website: rebuild the address
+  const okDom = best && webs.some(w => w === best.split('@')[1] || w.endsWith('.' + best.split('@')[1]));
+  if (webs.length && !okDom) for (const l of all.split(/\r?\n/)) {
+    const m = l.match(/([A-Za-z0-9][A-Za-z0-9._%+\-]*)\s?@\s?([A-Za-z0-9][A-Za-z0-9.\- ]*)/); if (!m) continue;
+    const rd = squash(m[2]), w = webs.find(x => { const sx = squash(x); return rd.length >= 5 && (lev(rd, sx) <= 3 || sx.startsWith(rd)); });
+    if (w) { best = m[1].toLowerCase() + '@' + w; break; }
+  }
+  return best;
+}
+function pickPhone(all) {
+  const found = [];
+  all.split(/\r?\n/).forEach(l => {
+    if (/@/.test(l) || /^\s*(www\.|https?:)/i.test(l)) return;
+    const m = l.match(/((?:\b(?:t|tel|telf?|mob|mobile|mobil|movil|móvil|phone|m|cell|handy|gsm|p|d)\b)?\.?:?\s*)(\+?\(?\d[\d\s().\-\/]{7,}\d)/i);
+    if (!m) return;
+    const digits = m[2].replace(/\D/g, '');
+    if (digits.length < 8 || digits.length > 15) return;
+    if (/\b(fax|f)\b[.:\s]*$/i.test(m[1]) || /\bfax\b/i.test(l.slice(0, m.index + m[1].length))) return;
+    found.push({ v: m[2].replace(/\s+/g, ' ').replace(/[\s\-.]+$/, '').trim(), mobile: /\b(m|mob|mobile|mobil|movil|móvil|cell|handy|gsm)\b/i.test(m[1]) || /\b(mob|mobile|mobil|móvil|movil|cell|handy)\b/i.test(l) });
+  });
+  const pref = found.find(x => x.mobile) || found[0];
+  return pref ? pref.v : '';
+}
+function titleCase(s) { return s.toLowerCase().replace(/(^|[\s'’\-.])(\p{L})/gu, (_, a, b) => a + b.toUpperCase()); }
+function parseCardText(text) {
+  const lines = cleanLines(text);
+  const out = { name: '', company: '', title: '' };
+  const used = new Set();
+  const emails = emailCandidates(text);
+  const webs = [...text.matchAll(/(?:www\.|https?:\/\/)\s?([A-Za-z0-9\-]+(?:\.[A-Za-z0-9\-]+)*)/gi)].map(m => m[1].toLowerCase());
+  const domains = [...emails.map(e => e.split('@')[1]), ...webs].map(d => squash(d.split('.')[0])).filter(d => d.length > 2);
+  lines.forEach((l, i) => { if (/@|\bwww\b|https?:|\.(com|net|org|es|de|fr|it|se|no|fi|pt|ie|uk|eu|tech)\b/i.test(l) && !/\s{2,}/.test(l)) used.add(i); });
+  lines.forEach((l, i) => { const d = l.replace(/\D/g, '').length; if (d >= 7 || /^(t|tel|mob|mobile|fax|f|m|phone)\b[.:\s]*\+?\d/i.test(l)) used.add(i); });
+  lines.forEach((l, i) => { if (ADDR_RE.test(l) || /\d{4,}/.test(l)) used.add(i); });
+
+  // company: line most similar to the e-mail / web domain, else keyword match
+  let bestC = -1, bestS = 0;
+  lines.forEach((l, i) => {
+    if (/@/.test(l) || (used.has(i) && !COMP_RE.test(l))) return;
+    const sq = squash(l); if (sq.length < 3) return;
+    for (const d of domains) { const sc = lcs(sq, d) / Math.min(d.length, Math.max(sq.length, 1)); const bonus = lev(sq.replace(/(ltd|llc|gmbh|inc|sl|sa|srl|ag|bv|oy|ab|as)$/, ''), d) <= 2 ? .3 : 0; if (sc + bonus > bestS && lcs(sq, d) >= 4) { bestS = sc + bonus; bestC = i; } }
+  });
+  if (bestC >= 0 && bestS >= .6) { out.company = lines[bestC]; used.add(bestC); }
+  lines.forEach((l, i) => { if (!out.title && !used.has(i) && TITLE_RE.test(l) && !COMP_RE.test(l.replace(TITLE_RE, ''))) { out.title = l.replace(/^[^\p{L}]+|[^\p{L})]+$/gu, ''); used.add(i); } });
+  if (!out.company) lines.forEach((l, i) => { if (!out.company && !used.has(i) && COMP_RE.test(l)) { out.company = l; used.add(i); } });
+  if (!out.title) lines.forEach((l, i) => { if (!out.title && !used.has(i) && TITLE_RE.test(l)) { out.title = l.replace(/^[^\p{L}]+|[^\p{L})]+$/gu, ''); used.add(i); } });
+
+  // name: letters-only line of 2-4 words; strongly prefer one that matches the e-mail user part
+  const locals = emails.map(e => e.split('@')[0].split(/[._\-]/).filter(x => x.length > 2));
+  const cand = [];
+  lines.forEach((l, i) => {
+    if (used.has(i)) return;
+    let t = l.replace(/^[^\p{L}]+|[^\p{L}.]+$/gu, '').replace(/^(?:mr|mrs|ms|miss|dr|pr|dt|ing|dipl\.?-?ing|prof|sr|sra)\.?\s+/i, '');
+    const w = t.split(' ').filter(Boolean);
+    if (w.length < 2 || w.length > 4 || !w.every(x => /^[\p{L}][\p{L}'’.\-]*$/u.test(x)) || w.some(x => x.replace(/\W/g, '').length < 2 && !/^[\p{Lu}]\.?$/u.test(x))) return;
+    if (COMP_RE.test(t) || TITLE_RE.test(t)) return;
+    const letters = t.replace(/[^\p{L}]/gu, ''), upp = t.replace(/[^\p{Lu}]/gu, '').length;
+    if (upp / letters.length > .6) t = titleCase(t);                                  // "ANNA KOWALSKI" / OCR-garbled caps -> "Anna Kowalski"
+    else if (!/^[\p{Lu}]/u.test(w[0].replace(/^[^\p{L}]+/u, ''))) t = t.charAt(0).toUpperCase() + t.slice(1);
+    const sq = squash(t); let sc = 0;
+    for (const loc of locals) for (const p of loc) if (p.length > 2 && (sq.includes(squash(p)) || lcs(sq, squash(p)) >= Math.min(squash(p).length, 5))) sc += 3;
+    sc += Math.max(0, 2 - i * .25);                                                     // names usually sit near the top
+    cand.push({ i, t, sc });
+  });
+  cand.sort((a, b) => b.sc - a.sc);
+  if (cand.length) { out.name = cand[0].t; used.add(cand[0].i); }
   return out;
 }
 
@@ -558,6 +686,19 @@ $('#dlg').addEventListener('close', () => { $('#dlg').className = ''; });
 updateCount();
 route();
 odInit();
-if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+if ('serviceWorker' in navigator) {
+  // updates: check whenever the app is opened / brought back, and reload once when a new version takes over
+  // (never in the middle of filling a lead – then a toast asks to reopen the app)
+  const hadController = !!navigator.serviceWorker.controller; let reloaded = false;
+  navigator.serviceWorker.addEventListener('controllerchange', () => {
+    if (!hadController || reloaded) return;
+    if (/^#lead/.test(location.hash)) { toast('New version installed – close and reopen the app'); return; }
+    reloaded = true; location.reload();
+  });
+  navigator.serviceWorker.register('sw.js').then(reg => {
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) reg.update().catch(() => {}); });
+    window.addEventListener('online', () => reg.update().catch(() => {}));
+  }).catch(() => {});
+}
 if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
 })();
