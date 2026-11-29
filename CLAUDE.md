@@ -1,0 +1,40 @@
+# Macori – Trade show app (European Rotors 2026, 1–3 Dec 2026)
+
+Installable web app (PWA) for an iPad at the Macori stand. English UI. Static files only, served by GitHub Pages
+(`macori-315/macori-fires`, branch `main`, root). No build step.
+
+## What it does
+- Product catalogue: Bucket, Hydrokit, LEO System, Fire Tank, Backpacks, Sling Connector (photos, texts, technical tables, datasheet images, YouTube links).
+- Lead capture form: name, company, job title, email, phone, free-text interest, product checkboxes, lead level (hot / interested / curious).
+- Business-card photo -> OCR (tesseract.js, bundled in `vendor/`) fills the form fields.
+- Leads list grouped by level, editable. Follow-up email draft per lead (mailto, editable dialog with Copy).
+- Excel export (`xlsx`, SheetJS bundled): sheets "All leads", "Hot", "Interested", "Curious".
+- OneDrive auto-save (Microsoft Graph + MSAL, `vendor/msal-browser.min.js`): uploads the workbook to
+  `OneDrive/European Rotors 2026/Macori-leads-European-Rotors-2026.xlsx` after every change. Needs
+  `onedrive.clientId` in `data.js` (Entra app registration, SPA redirect URI = the Pages URL; scopes Files.ReadWrite, User.Read). Empty clientId = feature hidden.
+- Offline: `sw.js` precaches the app, vendor files and images. **Bump `V` in `sw.js` on every change and add new
+  image/file paths to its precache list**, otherwise iPads keep the old version.
+
+## Files
+- `index.html`, `styles.css`, `app.js` (all logic, hash routing: `#home`, `#products`, `#product-<id>`, `#lead`, `#lead-<id>`, `#leads`)
+- `data.js` – all product content (`window.MACORI`) plus event name, contact data, OneDrive config. Edit content here.
+- `img/` logos and icons; `img/products/<id>/NN.jpg` photos; `img/docs/datasheet-*.jpg` datasheets shown in an in-app viewer (no PDF redirect).
+- `vendor/` third-party libraries (do not edit).
+
+## Rules from the client
+- Brand: white, grey RGB 50,62,70 (#323e46), red RGB 234,0,41 (#ea0029). Logo variants in `img/logo-*.png` (white text on dark backgrounds, grey text on white).
+- **If data conflicts between sources, www.macori.tech wins** (e.g. LEO engine power 27 kW, Bucket weights from the website).
+- Attachments (datasheets) must open inside the app as an overlay, never navigate away.
+- Product pages end with a "Register interest in …" button; the home page shows product photos.
+- Do not show the flyers (they were only reference material).
+
+## Open items
+- **Sling Connector**: no content yet (not on the website). Client will send photos/text/specs.
+- Backpacks: only website texts/photos, no technical table or datasheet.
+- BK25 diameter (1496 mm) equals BK16 in the supplied datasheet – possible typo, unconfirmed.
+- OneDrive: waiting for the Entra client ID; token lasts ~24 h, user must sign in again once a day (Settings).
+- Everything still needs testing on the real iPad (camera, OCR with real cards, offline, install to home screen, OneDrive).
+- Videos are YouTube embeds and need internet.
+
+## Testing
+Serve the folder with any static server (e.g. `python3 -m http.server`) and test with Playwright (Chromium). Use `serviceWorkers: 'block'` while testing.
