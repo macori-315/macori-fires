@@ -25,7 +25,7 @@ function deviceId() { let id = store.get('macori.deviceId', ''); if (!id) { id =
 function deviceLabel() { const t = (settings.device || '').trim().replace(/[\\/:*?"<>|#%~]+/g, ' ').replace(/\s+/g, '-').replace(/^-+|-+$/g, ''); return t || ('device-' + deviceId()); }
 function odFileName() { const base = (OD.file || 'Macori-leads.xlsx').replace(/\.xlsx$/i, ''); return base + '-' + deviceLabel() + '.xlsx'; }
 const saveLeads = () => { store.set('macori.leads', leads); updateCount(); odQueue(); };
-const updateCount = () => { $('#leadCount').textContent = leads.length; };
+const updateCount = () => document.querySelectorAll('.leadCountN').forEach(e => { e.textContent = leads.length; });
 
 let toastT;
 function toast(msg) {
@@ -43,56 +43,87 @@ function route() {
   else if (h.startsWith('contact-')) { name = 'contact'; arg = h.slice(8); }
   else if (h === 'home') name = '';
   document.querySelectorAll('#nav a').forEach(a => a.classList.toggle('active', a.dataset.route === (name === 'product' ? 'products' : name === 'contact' ? 'leads' : name)));
-  (routes[name] || home)(arg);
+  const fn = routes[name] || home;
+  document.body.classList.toggle('is-home', fn === home);
+  fn(arg);
+  if (odEnabled()) odSet(odState, odText);
   window.scrollTo(0, 0);
 }
 window.addEventListener('hashchange', route);
 
 /* ---------- home ---------- */
+const ICON = {
+  products: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7.5" height="7.5" rx="1.5"/><rect x="13.5" y="3" width="7.5" height="7.5" rx="1.5"/><rect x="3" y="13.5" width="7.5" height="7.5" rx="1.5"/><rect x="13.5" y="13.5" width="7.5" height="7.5" rx="1.5"/></svg>',
+  lead: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.6-3.6 3.2-5.5 6.5-5.5s5.9 1.9 6.5 5.5"/><path d="M19 7v6M16 10h6"/></svg>',
+  leads: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M8 6h13M8 12h13M8 18h13"/><circle cx="3.5" cy="6" r="1"/><circle cx="3.5" cy="12" r="1"/><circle cx="3.5" cy="18" r="1"/></svg>'
+};
 function home() {
+  const v = D.corporateVideo;
   view.innerHTML = `
-    <section class="hero">
-      <img class="logo" src="img/logo-white.png" alt="Macori">
-      <p>${esc(D.event)} – aerial firefighting equipment. Tap a product to see its information, or register a new contact.</p>
-      <div class="row" style="position:relative;z-index:1">
-        <a class="btn primary" href="#products">Browse products</a>
-        <a class="btn" style="background:#fff" href="#lead">+ New lead</a>
+    <section class="home">
+      <button class="home-gear" id="homeGear" aria-label="Settings">⚙</button>
+      <span class="od odStatus home-od" hidden></span>
+      <div class="home-top">
+        <img class="logo" src="img/logo-white.png" alt="Macori">
+        <p class="home-tag">Aerial firefighting equipment</p>
+        <p class="home-ev">${esc(D.event)} · 1–3 December</p>
       </div>
-    </section>
-    <h2 style="margin-top:28px">Products</h2>
-    <div class="grid">
-      ${D.products.map(p => `<a class="card" href="#product-${p.id}">
-        <div class="thumb">${p.images[0] ? `<img src="${esc(p.images[0])}" alt="${esc(p.name)}">` : placeholder('Image coming soon')}</div>
-        <div class="body"><h3>${esc(p.name)}</h3><div class="muted">${esc(p.tagline || 'Information coming soon')}</div></div></a>`).join('')}
-      <a class="card newlead" href="#lead"><div class="body"><h3>New lead</h3><div>Scan a business card or type the details</div></div></a>
-    </div>
-    ${D.corporateVideo ? sec('Company video', `<div class="videos">${videoHtml(D.corporateVideo)}</div>`) : ''}`;
+      <div class="home-tiles">
+        <a class="tile red" href="#products"><span class="t-ic">${ICON.products}</span><b>Products</b><small>Bucket · Hydrokit · LEO · Fire Tank · Backpacks</small></a>
+        <a class="tile light" href="#lead"><span class="t-ic">${ICON.lead}</span><b>New lead</b><small>Scan a business card or type the details</small></a>
+        <a class="tile outline" href="#leads"><span class="t-ic">${ICON.leads}</span><b>Leads <span class="count leadCountN">${leads.length}</span></b><small>Review contacts and send follow-ups</small></a>
+      </div>
+      ${v ? `<button class="home-video" id="homeVideo"><span>▶</span> Company video</button>` : ''}
+    </section>`;
+  $('#homeGear').onclick = () => $('#btnSettings').click();
+  const hv = $('#homeVideo');
+  if (hv) hv.onclick = () => {
+    const d = $('#dlg'); d.className = 'videodlg';
+    d.innerHTML = `<div class="dvbar"><strong>${esc(v.title || 'Company video')}</strong><span class="spacer"></span><button class="btn small primary" value="close">Close</button></div><div class="vwrap">${videoFrame(v.id, v.title, true)}</div>`;
+    d.onclick = e => { if (e.target === d || e.target.value === 'close') { d.close(); d.innerHTML = ''; } };
+    d.showModal();
+  };
 }
 
 /* ---------- products ---------- */
 const placeholder = (text, big) => `<div class="ph ${big ? 'big' : ''}"><img src="img/logo-gray-flame.png" alt=""><span>${esc(text)}</span></div>`;
 
 function products() {
-  view.innerHTML = `<h1>Products</h1><div class="grid">
-    ${D.products.map(p => `<a class="card" href="#product-${p.id}">
-      <div class="thumb">${p.images[0] ? `<img src="${esc(p.images[0])}" alt="${esc(p.name)}">` : placeholder('Image coming soon')}</div>
-      <div class="body"><h3>${esc(p.name)}</h3><div class="muted">${esc(p.tagline || 'Information coming soon')}</div></div></a>`).join('')}
+  view.innerHTML = `<h1>Products</h1><div class="plist">
+    ${D.products.map(p => `<a class="pbar" href="#product-${p.id}">
+      <div class="pbar-text">
+        ${p.category ? `<span class="pbar-cat">${esc(p.category)}</span>` : ''}
+        <h2>${esc(p.name)}</h2>
+        <p class="pbar-tag">${esc(p.tagline || 'Information coming soon')}</p>
+        ${p.highlight ? `<p class="pbar-hl">${esc(p.highlight)}</p>` : ''}
+      </div>
+      <div class="pbar-img">${p.images[0] ? `<img src="${esc(p.images[0])}" alt="${esc(p.name)}">` : `<img class="pbar-ph" src="img/logo-white-flame.png" alt="">`}</div>
+      <span class="pbar-go" aria-hidden="true">›</span></a>`).join('')}
   </div>`;
 }
 
-const tableHtml = t => `<div class="tscroll"><table class="specs"><thead><tr>${t.cols.map(c => `<th>${esc(c)}</th>`).join('')}</tr></thead>
-  <tbody>${t.rows.map(r => `<tr>${r.map((c, i) => i ? `<td>${esc(c)}</td>` : `<th>${esc(c)}</th>`).join('')}</tr>`).join('')}</tbody></table></div>${t.note ? `<p class="muted small">${esc(t.note)}</p>` : ''}`;
+/* ---------- product page: big visuals, short tiles that open on tap ---------- */
 const sec = (title, inner, cls = '') => `<section class="sec ${cls}"><h2>${esc(title)}</h2>${inner}</section>`;
-const cardsGrid = (items, withNum) => `<div class="cards">${items.map((f, i) => `<div class="pcard">
-  ${f.image ? `<img src="${esc(f.image)}" alt="" loading="lazy">` : ''}
-  ${withNum ? `<span class="num">${i + 1}</span>` : ''}<h3>${esc(f.title)}</h3>${f.subtitle ? `<div class="sub">${esc(f.subtitle)}</div>` : ''}<p>${esc(f.text)}</p>${f.bullets ? `<ul class="feat">${f.bullets.map(b => `<li>${esc(b)}</li>`).join('')}</ul>` : ''}</div>`).join('')}</div>`;
+const tiles = (items, numbered) => `<div class="tiles">${items.map((f, i) => `<details class="tile-d ${f.image ? 'has-img' : ''}">
+  <summary>${f.image ? `<img src="${esc(f.image)}" alt="" loading="lazy">` : ''}<span class="tl">${numbered ? `<span class="num">${i + 1}</span>` : ''}<span><strong>${esc(f.title)}</strong>${f.subtitle ? `<em>${esc(f.subtitle)}</em>` : ''}</span></span></summary>
+  ${f.text || f.bullets ? `<div class="tile-body">${f.text ? `<p>${esc(f.text)}</p>` : ''}${f.bullets ? `<ul class="feat">${f.bullets.map(b => `<li>${esc(b)}</li>`).join('')}</ul>` : ''}</div>` : ''}</details>`).join('')}</div>`;
+const modelCards = items => `<div class="models">${items.map(v => `<details class="model">
+  <summary><div class="vimgs">${v.images.slice(0, 2).map(s => `<img src="${esc(s)}" alt="${esc(v.title)}" loading="lazy" data-zoom>`).join('')}</div><strong>${esc(v.title)}</strong></summary>
+  ${v.text ? `<div class="tile-body"><p>${esc(v.text)}</p></div>` : ''}</details>`).join('')}</div>`;
 
 function productDetail(id) {
   const p = prod(id); if (!p) return products();
-  const idx = D.products.findIndex(x => x.id === id);
   const media = [...(p.videos || []).filter(v => v.type === 'youtube').map(v => ({ video: v })), ...p.images.map(src => ({ src }))];
-  const empty = !media.length && !p.lead && !p.features?.length;
-  const T = p.sectionsTitle || {};
+  const tabs = [];
+  if (p.features?.length) tabs.push({ k: 'features', label: 'Highlights', html: tiles(p.features, true) });
+  const opts = [
+    p.variants?.length ? `<div class="subsec">${modelCards(p.variants)}</div>` : '',
+    p.configs?.length ? `<div class="subsec"><h3>${esc((p.sectionsTitle || {}).configs || 'Configurations')}</h3>${tiles(p.configs)}</div>` : '',
+    p.accessories?.length ? `<div class="subsec"><h3>Accessories</h3>${tiles(p.accessories)}</div>` : ''].join('');
+  if (opts.trim()) tabs.push({ k: 'options', label: p.variants?.length ? 'Models' : 'Models & options', html: opts });
+  if (p.applications?.length) tabs.push({ k: 'apps', label: 'Applications', html: tiles(p.applications) });
+  if (p.datasheets?.length) tabs.push({ k: 'docs', label: 'Datasheets', html: `<div class="docs">${p.datasheets.map(d => `<button type="button" class="dscard" data-doc="${esc(d.image)}" data-title="${esc(d.title)}"><img src="${esc(d.image)}" alt="" loading="lazy"><span>${esc(d.title)}</span></button>`).join('')}</div>` });
+  const empty = !media.length && !tabs.length;
   view.innerHTML = `
     <div class="pager">${D.products.map(x => `<a class="pill ${x.id === id ? 'on' : ''}" href="#product-${x.id}">${esc(x.name)}</a>`).join('')}</div>
     <div class="detail">
@@ -102,34 +133,16 @@ function productDetail(id) {
           ? `<button type="button" data-i="${i}" class="vthumb ${i ? '' : 'on'}" aria-label="Video: ${esc(m.video.title || '')}" style="background-image:url(https://i.ytimg.com/vi/${esc(m.video.id)}/mqdefault.jpg)"><span>▶</span></button>`
           : `<img src="${esc(m.src)}" data-i="${i}" class="${i ? '' : 'on'}" alt="" loading="lazy">`).join('')}</div>` : ''}
       </div>
-      <div>
+      <div class="pside">
         <h1>${esc(p.name)}</h1>
         ${p.tagline ? `<p class="tagline">${esc(p.tagline)}</p>` : ''}
-        ${p.lead ? `<p class="lead-p">${esc(p.lead)}</p>` : ''}
-        ${(p.description || []).map(t => `<p>${esc(t)}</p>`).join('')}
         ${p.highlight ? `<div class="hl">${esc(p.highlight)}</div>` : ''}
         ${empty ? `<p class="muted">Product information coming soon.</p>` : ''}
-        <div class="row" style="margin-top:14px">
-          <a class="btn primary" href="#lead" id="goLead">Register interest</a>
-        </div>
-        ${(p.datasheets?.length || p.flyerPdf) ? `<h3 style="margin-top:18px">Documents (PDF)</h3><div class="row">${(p.datasheets || []).map(d => `<button class="btn dark small" data-doc="${esc(d.image)}" data-title="${esc(d.title)}">${esc(d.title)}</button>`).join('')}${p.flyerPdf ? `<a class="btn small" href="${esc(p.flyerPdf)}" target="_blank" rel="noopener">Flyer</a>` : ''}</div>` : ''}
       </div>
     </div>
-    ${p.features?.length ? sec('Key features', cardsGrid(p.features, true)) : ''}
-    ${p.variants?.length ? sec('Models', `<div class="variants">${p.variants.map(v => `<div class="variant">
-        <div class="vimgs">${v.images.map(s => `<img src="${esc(s)}" alt="${esc(v.title)}" loading="lazy" data-zoom>`).join('')}</div>
-        <div><h3>${esc(v.title)}</h3><p>${esc(v.text)}</p></div></div>`).join('')}</div>`) : ''}
-    ${p.configs?.length ? sec(T.configs || 'Configurations', (p.configsIntro ? `<p>${esc(p.configsIntro)}</p>` : '') + cardsGrid(p.configs)) : ''}
-    ${p.applications?.length ? sec('Applications', cardsGrid(p.applications)) : ''}
-    ${p.benefits?.length ? sec('Benefits', `<ul class="feat big">${p.benefits.map(b => `<li>${esc(b)}</li>`).join('')}</ul>`) : ''}
-    ${p.accessories?.length ? sec('Accessories', (p.accessoriesIntro ? `<p>${esc(p.accessoriesIntro)}</p>` : '') + cardsGrid(p.accessories)) : ''}
-    ${p.flyerImages?.length ? sec('Flyer', `<div class="flyer">${p.flyerImages.map(f => `<img src="${esc(f)}" alt="${esc(p.name)} flyer" loading="lazy" data-zoom>`).join('')}</div>`) : ''}
-    <div class="endcta"><button class="btn primary big" id="goLead2">Register interest in ${esc(p.name)}</button></div>
-    <div class="row" style="margin-top:22px">
-      ${idx > 0 ? `<a class="btn" href="#product-${D.products[idx - 1].id}">← ${esc(D.products[idx - 1].name)}</a>` : ''}
-      <span class="spacer"></span>
-      ${idx < D.products.length - 1 ? `<a class="btn" href="#product-${D.products[idx + 1].id}">${esc(D.products[idx + 1].name)} →</a>` : ''}
-    </div>`;
+    ${tabs.length ? `<div class="tabs" role="tablist">${tabs.map((t, i) => `<button type="button" role="tab" class="tab ${i ? '' : 'on'}" data-tab="${t.k}">${esc(t.label)}</button>`).join('')}</div>
+      ${tabs.map((t, i) => `<div class="tabpanel" data-panel="${t.k}" ${i ? 'hidden' : ''}>${t.html}</div>`).join('')}` : ''}
+    <div class="endcta"><button class="btn primary big" id="goLead2">Register interest in ${esc(p.name)}</button></div>`;
   const thumbs = view.querySelector('.thumbs');
   const showMedia = i => {
     $('#gMain').innerHTML = mediaHtml(media[i], p.name);
@@ -143,8 +156,11 @@ function productDetail(id) {
     const b = e.target.closest('[data-play]'); if (!b) return;
     b.parentElement.innerHTML = videoFrame(b.dataset.play, b.dataset.title, true);
   });
-  const goLead = e => { e.preventDefault(); sessionStorage.setItem('macori.preselect', p.id); location.hash = '#lead'; };
-  $('#goLead').addEventListener('click', goLead); $('#goLead2').addEventListener('click', goLead);
+  view.querySelectorAll('.tab').forEach(t => t.addEventListener('click', () => {
+    view.querySelectorAll('.tab').forEach(x => x.classList.toggle('on', x === t));
+    view.querySelectorAll('.tabpanel').forEach(x => x.hidden = x.dataset.panel !== t.dataset.tab);
+  }));
+  $('#goLead2').addEventListener('click', e => { e.preventDefault(); sessionStorage.setItem('macori.preselect', p.id); location.hash = '#lead'; });
 }
 const videoFrame = (id, title, auto) => `<iframe src="https://www.youtube-nocookie.com/embed/${esc(id)}?rel=0&playsinline=1${auto ? '&autoplay=1' : ''}" title="${esc(title || '')}"
   referrerpolicy="strict-origin-when-cross-origin" allow="autoplay; fullscreen; picture-in-picture; encrypted-media" allowfullscreen></iframe>`;
@@ -638,8 +654,7 @@ let msalApp = null, odAccount = null, odState = 'off', odBusy = false, odDirty =
 const odEnabled = () => !!(OD.clientId && window.msal);
 function odSet(state, text) {
   odState = state; odText = text;
-  const el = $('#odStatus'); if (!el) return;
-  el.hidden = !odEnabled(); el.dataset.s = state; el.textContent = '☁ ' + text; el.title = text;
+  document.querySelectorAll('.odStatus').forEach(el => { el.hidden = !odEnabled(); el.dataset.s = state; el.textContent = '☁ ' + text; el.title = text; });
 }
 let odText = '';
 async function odInit() {
