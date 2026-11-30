@@ -58,7 +58,6 @@ const ICON = {
   leads: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M8 6h13M8 12h13M8 18h13"/><circle cx="3.5" cy="6" r="1"/><circle cx="3.5" cy="12" r="1"/><circle cx="3.5" cy="18" r="1"/></svg>'
 };
 function home() {
-  const v = D.corporateVideo;
   view.innerHTML = `
     <section class="home">
       <button class="home-gear" id="homeGear" aria-label="Settings">⚙</button>
@@ -73,16 +72,8 @@ function home() {
         <a class="tile light" href="#lead"><span class="t-ic">${ICON.lead}</span><b>New lead</b><small>Scan a business card or type the details</small></a>
         <a class="tile outline" href="#leads"><span class="t-ic">${ICON.leads}</span><b>Leads <span class="count leadCountN">${leads.length}</span></b><small>Review contacts and send follow-ups</small></a>
       </div>
-      ${v ? `<button class="home-video" id="homeVideo"><span>▶</span> Company video</button>` : ''}
     </section>`;
   $('#homeGear').onclick = () => $('#btnSettings').click();
-  const hv = $('#homeVideo');
-  if (hv) hv.onclick = () => {
-    const d = $('#dlg'); d.className = 'videodlg';
-    d.innerHTML = `<div class="dvbar"><strong>${esc(v.title || 'Company video')}</strong><span class="spacer"></span><button class="btn small primary" value="close">Close</button></div><div class="vwrap">${videoFrame(v.id, v.title, true)}</div>`;
-    d.onclick = e => { if (e.target === d || e.target.value === 'close') { d.close(); d.innerHTML = ''; } };
-    d.showModal();
-  };
 }
 
 /* ---------- products ---------- */
@@ -115,7 +106,7 @@ function productDetail(id) {
   const p = prod(id); if (!p) return products();
   const media = [...(p.videos || []).filter(v => v.type === 'youtube').map(v => ({ video: v })), ...p.images.map(src => ({ src }))];
   const tabs = [];
-  if (p.features?.length) tabs.push({ k: 'features', label: 'Highlights', html: tiles(p.features, true) });
+  if (p.features?.length) tabs.push({ k: 'features', label: 'Highlights', html: tiles(p.features) });
   const opts = [
     p.variants?.length ? `<div class="subsec">${modelCards(p.variants)}</div>` : '',
     p.configs?.length ? `<div class="subsec"><h3>${esc((p.sectionsTitle || {}).configs || 'Configurations')}</h3>${tiles(p.configs)}</div>` : '',
@@ -138,10 +129,10 @@ function productDetail(id) {
         ${p.tagline ? `<p class="tagline">${esc(p.tagline)}</p>` : ''}
         ${p.highlight ? `<div class="hl">${esc(p.highlight)}</div>` : ''}
         ${empty ? `<p class="muted">Product information coming soon.</p>` : ''}
+        ${tabs.length ? `<div class="tabs" role="tablist">${tabs.map((t, i) => `<button type="button" role="tab" class="tab ${i ? '' : 'on'}" data-tab="${t.k}">${esc(t.label)}</button>`).join('')}</div>
+        ${tabs.map((t, i) => `<div class="tabpanel" data-panel="${t.k}" ${i ? 'hidden' : ''}>${t.html}</div>`).join('')}` : ''}
       </div>
     </div>
-    ${tabs.length ? `<div class="tabs" role="tablist">${tabs.map((t, i) => `<button type="button" role="tab" class="tab ${i ? '' : 'on'}" data-tab="${t.k}">${esc(t.label)}</button>`).join('')}</div>
-      ${tabs.map((t, i) => `<div class="tabpanel" data-panel="${t.k}" ${i ? 'hidden' : ''}>${t.html}</div>`).join('')}` : ''}
     <div class="endcta"><button class="btn primary big" id="goLead2">Register interest in ${esc(p.name)}</button></div>`;
   const thumbs = view.querySelector('.thumbs');
   const showMedia = i => {

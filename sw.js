@@ -1,4 +1,4 @@
-const V = 'macori-v11';
+const V = 'macori-v12';
 const CORE = ['./', 'index.html', 'styles.css', 'app.js', 'data.js', 'manifest.webmanifest',
   'vendor/xlsx.full.min.js', 'vendor/msal-browser.min.js', 'vendor/tesseract.min.js', 'vendor/worker.min.js',
   'vendor/core/tesseract-core-lstm.wasm.js', 'vendor/core/tesseract-core-simd-lstm.wasm.js', 'vendor/lang/eng.traineddata.gz',
