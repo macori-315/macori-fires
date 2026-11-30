@@ -202,7 +202,8 @@ dialog.docviewer[open]{display:flex;flex-direction:column}
 .dvscroll img{display:block;width:100%;max-width:none!important;height:auto;margin:0;background:#fff}
 
 /* phone layout (iPhone) */
-html,body{max-width:100%;overflow-x:hidden}
+html,body{max-width:100%}
+body{overflow-x:clip}
 @media (max-width:640px){
   .topbar{flex-wrap:wrap;gap:6px;padding:calc(8px + env(safe-area-inset-top)) 12px 8px}
   .brand img{height:24px}
