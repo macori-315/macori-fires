@@ -24,6 +24,10 @@ Installable web app (PWA) for an iPad at the Macori stand. English UI. Static fi
 - `img/` logos and icons; `img/products/<id>/NN.jpg` photos; `img/docs/datasheet-*.jpg` datasheets shown in an in-app viewer (no PDF redirect).
 - `vendor/` third-party libraries (do not edit).
 
+## Design language
+- Apple-like and quiet, with Macori grey (#323e46) and red (#ea0029) only as accents: light type weights, sentence case (no forced uppercase), rounded corners, translucent top bar, glass buttons on the home screen, iOS-style segmented tabs. No red side/underline stripes on buttons or banners, no decorative icons.
+- The last block of `styles.css` ("Apple pass" + "phone refinements") is the current look and overrides older rules above it.
+
 ## Rules from the client
 - Brand: white, grey RGB 50,62,70 (#323e46), red RGB 234,0,41 (#ea0029). Logo variants in `img/logo-*.png` (white text on dark backgrounds, grey text on white).
 - **If data conflicts between sources, www.macori.tech wins** (e.g. LEO engine power 27 kW, Bucket weights from the website).
