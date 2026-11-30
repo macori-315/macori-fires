@@ -446,8 +446,19 @@ function parseCardText(text) {
 }
 
 /* ---------- leads list ---------- */
+let leadFilter = { status: 'all', product: 'all' };
 function leadsView() {
-  const by = k => leads.filter(l => l.level === k);
+  const f = leadFilter;
+  const filtered = leads.filter(l => (f.status === 'all' || (f.status === 'sent') === !!l.emailed) && (f.product === 'all' || l.products.includes(f.product)));
+  const by = k => filtered.filter(l => l.level === k);
+  const nSent = leads.filter(l => l.emailed).length;
+  const chip = (attr, val, label, on) => `<button type="button" class="fpill ${on ? 'on' : ''}" data-${attr}="${val}">${label}</button>`;
+  const filters = leads.length ? `<div class="filters">
+      <div class="frow"><span class="flabel">Follow-up</span>
+        ${chip('fstatus', 'all', `All <i>${leads.length}</i>`, f.status === 'all')}${chip('fstatus', 'sent', `Sent <i>${nSent}</i>`, f.status === 'sent')}${chip('fstatus', 'unsent', `Not sent <i>${leads.length - nSent}</i>`, f.status === 'unsent')}</div>
+      <div class="frow"><span class="flabel">Product</span>
+        ${chip('fprod', 'all', 'All products', f.product === 'all')}${D.products.map(p => chip('fprod', p.id, esc(p.name) + ` <i>${leads.filter(l => l.products.includes(p.id)).length}</i>`, f.product === p.id)).join('')}</div>
+    </div>` : '';
   view.innerHTML = `
     <div class="row"><h1 style="margin:0">Leads</h1><span class="spacer"></span>
       ${odEnabled() && odAccount ? `<button class="btn dark" id="odNow">Save to OneDrive now</button>` : ''}
@@ -460,6 +471,8 @@ function leadsView() {
       <div class="stat"><b>${by('interested').length}</b>Interested</div>
       <div class="stat"><b>${by('curious').length}</b>Curious</div>
     </div>
+    ${filters}
+    ${leads.length && !filtered.length ? `<div class="empty">No leads match this filter.</div>` : ''}
     ${leads.length ? Object.keys(LEVELS).map(k => by(k).length ? `
       <section class="group"><h2><span class="lvl ${k}">${LEVELS[k].short}</span> ${LEVELS[k].label} <span class="muted">(${by(k).length})</span></h2>
       ${by(k).map(leadRow).join('')}</section>` : '').join('')
@@ -467,6 +480,8 @@ function leadsView() {
     ${leads.length ? `<p class="muted" style="margin-top:30px">Data is stored on this iPad. Export the Excel regularly as a backup.
       <a href="#" id="bk">Save backup (JSON)</a> · <a href="#" id="rs">Restore backup</a></p><input id="rsFile" type="file" accept=".json,application/json" hidden>` : `<p class="muted"><a href="#" id="rs">Restore backup</a></p><input id="rsFile" type="file" accept=".json,application/json" hidden>`}`;
   view.querySelectorAll('[data-act]').forEach(b => b.addEventListener('click', () => leadAction(b.dataset.act, b.dataset.id)));
+  view.querySelectorAll('[data-fstatus]').forEach(b => b.addEventListener('click', () => { leadFilter.status = b.dataset.fstatus; leadsView(); }));
+  view.querySelectorAll('[data-fprod]').forEach(b => b.addEventListener('click', () => { leadFilter.product = b.dataset.fprod; leadsView(); }));
   if ($('#odNow')) $('#odNow').onclick = () => { odDirty = true; odSync(); toast('Saving to OneDrive…'); };
   if ($('#xl')) { $('#xl').onclick = () => exportXlsx(true); $('#xlDl').onclick = () => exportXlsx(false); }
   const bk = $('#bk'); if (bk) bk.onclick = e => { e.preventDefault(); download(new Blob([JSON.stringify({ leads, settings }, null, 1)], { type: 'application/json' }), 'macori-leads-backup.json'); };
@@ -478,7 +493,7 @@ function leadsView() {
 }
 function leadRow(l) {
   const time = new Date(l.createdAt).toLocaleString('en-GB', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' });
-  return `<div class="lead"><div class="who">
+  return `<div class="lead ${l.emailed ? 'is-sent' : ''}"><div class="who">
       ${l.card ? `<a href="#contact-${l.id}" class="lthumb" aria-label="Open ${esc(l.name || 'contact')}"><img src="${l.card}" alt="Business card"></a>` : ''}
       <div class="winfo">
       <a class="lname" href="#contact-${l.id}"><strong>${esc(l.name || '(no name)')}</strong></a> <span class="muted">· ${esc([l.title, l.company].filter(Boolean).join(', '))}</span>

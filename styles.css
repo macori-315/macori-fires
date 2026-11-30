@@ -376,3 +376,19 @@ body.is-home main{max-width:none;padding:0}
 /* brand slogan on the home screen */
 .home-tag{font-size:clamp(1.9rem,4.6vw,3rem);font-weight:800;margin:26px 0 6px;letter-spacing:.005em;line-height:1.1}
 .home-sub{margin:0 0 14px;font-size:clamp(1.05rem,2.2vw,1.45rem);color:#dfe4e7;max-width:760px;line-height:1.35}
+
+/* leads as banners: sent = green, not sent = light grey */
+.lead{background:var(--gray-4);border-radius:var(--radius);padding:16px 18px;margin-bottom:10px;border-bottom:0}
+.lead.is-sent{background:#d6f0dc}
+.lead.is-sent .meta{color:#4a6b53}
+.lead.is-sent .tag{border-color:#9fd3ac;background:rgba(255,255,255,.55)}
+.lead .tag{background:rgba(255,255,255,.7)}
+.lead.is-sent .sent{color:#13692c}
+.filters{display:grid;gap:10px;margin:18px 0 6px}
+.frow{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.flabel{font-size:.78rem;font-weight:800;text-transform:uppercase;letter-spacing:.1em;color:var(--muted);min-width:84px}
+.fpill{min-height:44px;padding:0 18px;border-radius:999px;border:0;background:var(--gray-3);color:var(--gray);font:inherit;font-weight:700;font-size:.92rem;cursor:pointer}
+.fpill i{font-style:normal;font-weight:600;color:var(--muted);margin-left:4px}
+.fpill.on{background:var(--gray);color:#fff}
+.fpill.on i{color:#cfd6da}
+@media (max-width:640px){.flabel{flex-basis:100%}}
