@@ -521,6 +521,28 @@ window.MACORI = {
     "img/products/backpacks/00.jpg",
     "img/products/backpacks/06.jpg",
     "img/products/backpacks/07.jpg"
+   ],
+   "datasheets": [
+    {
+     "title": "Datasheet Fire Hawk – Standard model",
+     "image": "img/docs/datasheet-backpack-firehawk-standard.jpg"
+    },
+    {
+     "title": "Datasheet Fire Hawk – XL model",
+     "image": "img/docs/datasheet-backpack-firehawk-xl.jpg"
+    },
+    {
+     "title": "Datasheet Castor",
+     "image": "img/docs/datasheet-backpack-castor.jpg"
+    },
+    {
+     "title": "Datasheet Yak",
+     "image": "img/docs/datasheet-backpack-yak.jpg"
+    },
+    {
+     "title": "Datasheet Rhino",
+     "image": "img/docs/datasheet-backpack-rhino.jpg"
+    }
    ]
   },
   {
