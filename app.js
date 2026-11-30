@@ -52,11 +52,6 @@ function route() {
 window.addEventListener('hashchange', route);
 
 /* ---------- home ---------- */
-const ICON = {
-  products: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7.5" height="7.5" rx="1.5"/><rect x="13.5" y="3" width="7.5" height="7.5" rx="1.5"/><rect x="3" y="13.5" width="7.5" height="7.5" rx="1.5"/><rect x="13.5" y="13.5" width="7.5" height="7.5" rx="1.5"/></svg>',
-  lead: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.6-3.6 3.2-5.5 6.5-5.5s5.9 1.9 6.5 5.5"/><path d="M19 7v6M16 10h6"/></svg>',
-  leads: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M8 6h13M8 12h13M8 18h13"/><circle cx="3.5" cy="6" r="1"/><circle cx="3.5" cy="12" r="1"/><circle cx="3.5" cy="18" r="1"/></svg>'
-};
 function home() {
   view.innerHTML = `
     <section class="home">
@@ -68,9 +63,9 @@ function home() {
         <p class="home-ev">${esc(D.event)} · 1–3 December</p>
       </div>
       <div class="home-tiles">
-        <a class="tile red" href="#products"><span class="t-ic">${ICON.products}</span><b>Products</b><small>Bucket · Hydrokit · LEO · Fire Tank · Backpacks</small></a>
-        <a class="tile light" href="#lead"><span class="t-ic">${ICON.lead}</span><b>New lead</b><small>Scan a business card or type the details</small></a>
-        <a class="tile outline" href="#leads"><span class="t-ic">${ICON.leads}</span><b>Leads <span class="count leadCountN">${leads.length}</span></b><small>Review contacts and send follow-ups</small></a>
+        <a class="tile red" href="#products"><b>Products</b></a>
+        <a class="tile light" href="#lead"><b>New lead</b></a>
+        <a class="tile outline" href="#leads"><b>Leads <span class="count leadCountN">${leads.length}</span></b></a>
       </div>
     </section>`;
   $('#homeGear').onclick = () => $('#btnSettings').click();
