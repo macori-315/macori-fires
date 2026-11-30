@@ -372,3 +372,7 @@ body.is-home main{max-width:none;padding:0}
 /* home buttons: height fits the text */
 .tile{min-height:0;padding:22px 28px}
 @media (max-width:820px){.tile{padding:20px 24px}}
+
+/* brand slogan on the home screen */
+.home-tag{font-size:clamp(1.9rem,4.6vw,3rem);font-weight:800;margin:26px 0 6px;letter-spacing:.005em;line-height:1.1}
+.home-sub{margin:0 0 14px;font-size:clamp(1.05rem,2.2vw,1.45rem);color:#dfe4e7;max-width:760px;line-height:1.35}

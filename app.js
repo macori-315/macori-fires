@@ -59,7 +59,8 @@ function home() {
       <span class="od odStatus home-od" hidden></span>
       <div class="home-top">
         <img class="logo" src="img/logo-white.png" alt="Macori">
-        <p class="home-tag">Aerial firefighting equipment</p>
+        <p class="home-tag">Built for the field</p>
+        <p class="home-sub">Professional aerial and frontline firefighting equipment</p>
         <p class="home-ev">${esc(D.event)} · 1–3 December</p>
       </div>
       <div class="home-tiles">
