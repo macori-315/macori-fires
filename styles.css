@@ -362,3 +362,12 @@ body.is-home main{max-width:none;padding:0}
 .tile b{font-size:clamp(1.6rem,3vw,2.1rem)}
 @media (max-width:820px){.tile{min-height:0;padding:26px 24px;flex-direction:row}.tile b{flex:1}}
 .tile{justify-content:center}
+
+/* products without graphics yet (Sling Connector) */
+.pbar.no-img{grid-template-columns:minmax(0,1fr);min-height:130px}
+.detail.nomedia{grid-template-columns:minmax(0,1fr)}
+.tile-body .vimgs{display:flex;gap:10px;margin-bottom:10px}
+.tile-body .vimgs img{flex:1;min-width:0;height:150px;object-fit:contain;background:#fff;border-radius:12px;cursor:zoom-in}
+/* home buttons: height fits the text */
+.tile{min-height:0;padding:22px 28px}
+@media (max-width:820px){.tile{padding:20px 24px}}

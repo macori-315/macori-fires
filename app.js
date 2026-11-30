@@ -76,14 +76,13 @@ const placeholder = (text, big) => `<div class="ph ${big ? 'big' : ''}"><img src
 
 function products() {
   view.innerHTML = `<h1>Products</h1><div class="plist">
-    ${D.products.map(p => `<a class="pbar" href="#product-${p.id}">
+    ${D.products.map(p => `<a class="pbar ${p.images[0] ? '' : 'no-img'}" href="#product-${p.id}">
       <div class="pbar-text">
-        ${p.category ? `<span class="pbar-cat">${esc(p.category)}</span>` : ''}
         <h2>${esc(p.name)}</h2>
         <p class="pbar-tag">${esc(p.tagline || 'Information coming soon')}</p>
         ${p.highlight ? `<p class="pbar-hl">${esc(p.highlight)}</p>` : ''}
       </div>
-      <div class="pbar-img">${p.images[0] ? `<img src="${esc(p.images[0])}" alt="${esc(p.name)}">` : `<img class="pbar-ph" src="img/logo-white-flame.png" alt="">`}</div>
+      ${p.images[0] ? `<div class="pbar-img"><img src="${esc(p.images[0])}" alt="${esc(p.name)}"></div>` : ''}
       <span class="pbar-go" aria-hidden="true">›</span></a>`).join('')}
   </div>`;
 }
@@ -93,9 +92,9 @@ const sec = (title, inner, cls = '') => `<section class="sec ${cls}"><h2>${esc(t
 const tiles = (items, numbered) => `<div class="tiles">${items.map((f, i) => `<details class="tile-d ${f.image ? 'has-img' : ''}">
   <summary>${f.image ? `<img src="${esc(f.image)}" alt="" loading="lazy">` : ''}<span class="tl">${numbered ? `<span class="num">${i + 1}</span>` : ''}<span><strong>${esc(f.title)}</strong>${f.subtitle ? `<em>${esc(f.subtitle)}</em>` : ''}</span></span></summary>
   ${f.text || f.bullets ? `<div class="tile-body">${f.text ? `<p>${esc(f.text)}</p>` : ''}${f.bullets ? `<ul class="feat">${f.bullets.map(b => `<li>${esc(b)}</li>`).join('')}</ul>` : ''}</div>` : ''}</details>`).join('')}</div>`;
-const modelCards = items => `<div class="models">${items.map(v => `<details class="model">
-  <summary><div class="vimgs">${v.images.slice(0, 2).map(s => `<img src="${esc(s)}" alt="${esc(v.title)}" loading="lazy" data-zoom>`).join('')}</div><strong>${esc(v.title)}</strong></summary>
-  ${v.text ? `<div class="tile-body"><p>${esc(v.text)}</p></div>` : ''}</details>`).join('')}</div>`;
+const modelCards = items => `<div class="tiles">${items.map(v => `<details class="tile-d">
+  <summary><span class="tl"><span><strong>${esc(v.title)}</strong></span></span></summary>
+  <div class="tile-body">${v.images?.length ? `<div class="vimgs">${v.images.slice(0, 2).map(src => `<img src="${esc(src)}" alt="${esc(v.title)}" loading="lazy" data-zoom>`).join('')}</div>` : ''}${v.text ? `<p>${esc(v.text)}</p>` : ''}</div></details>`).join('')}</div>`;
 
 function productDetail(id) {
   const p = prod(id); if (!p) return products();
@@ -112,13 +111,13 @@ function productDetail(id) {
   const empty = !media.length && !tabs.length;
   view.innerHTML = `
     <div class="pager">${D.products.map(x => `<a class="pill ${x.id === id ? 'on' : ''}" href="#product-${x.id}">${esc(x.name)}</a>`).join('')}</div>
-    <div class="detail">
-      <div class="gallery">
-        <div class="main" id="gMain">${media[0] ? mediaHtml(media[0], p.name) : placeholder('Images coming soon', true)}</div>
+    <div class="detail ${media.length ? '' : 'nomedia'}">
+      ${media.length ? `<div class="gallery">
+        <div class="main" id="gMain">${mediaHtml(media[0], p.name)}</div>
         ${media.length > 1 ? `<div class="thumbs">${media.map((m, i) => m.video
           ? `<button type="button" data-i="${i}" class="vthumb ${i ? '' : 'on'}" aria-label="Video: ${esc(m.video.title || '')}" style="background-image:url(https://i.ytimg.com/vi/${esc(m.video.id)}/mqdefault.jpg)"><span>▶</span></button>`
           : `<img src="${esc(m.src)}" data-i="${i}" class="${i ? '' : 'on'}" alt="" loading="lazy">`).join('')}</div>` : ''}
-      </div>
+      </div>` : ''}
       <div class="pside">
         <h1>${esc(p.name)}</h1>
         ${p.tagline ? `<p class="tagline">${esc(p.tagline)}</p>` : ''}
@@ -138,7 +137,7 @@ function productDetail(id) {
     const t = e.target.closest('[data-i]'); if (!t) return;
     showMedia(+t.dataset.i);
   });
-  $('#gMain').addEventListener('click', e => {   // poster -> play the video inside the app
+  if ($('#gMain')) $('#gMain').addEventListener('click', e => {   // poster -> play the video inside the app
     const b = e.target.closest('[data-play]'); if (!b) return;
     b.parentElement.innerHTML = videoFrame(b.dataset.play, b.dataset.title, true);
   });
