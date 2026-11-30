@@ -554,7 +554,13 @@ window.MACORI = {
    "lead": "",
    "description": [],
    "videos": [],
-   "images": []
+   "images": [],
+   "datasheets": [
+    {
+     "title": "Datasheet Connector SM-Series",
+     "image": "img/docs/datasheet-sling-connector.jpg"
+    }
+   ]
   }
  ]
 };
