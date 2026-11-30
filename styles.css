@@ -275,7 +275,7 @@ body.is-home main{max-width:none;padding:0}
 
 /* ===== products list: wide Macori bars ===== */
 .plist{display:grid;gap:18px;margin-top:16px}
-.pbar{position:relative;display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);min-height:190px;border-radius:24px;overflow:hidden;background:var(--gray);color:#fff;text-decoration:none;box-shadow:var(--shadow)}
+.pbar{position:relative;display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);min-height:210px;border-radius:24px;overflow:hidden;background:var(--gray);color:#fff;text-decoration:none;box-shadow:var(--shadow)}
 .pbar:active{transform:scale(.99)}
 .pbar-text{padding:22px 20px 22px 26px;display:flex;flex-direction:column;justify-content:center;gap:4px;z-index:1}
 .pbar-cat{font-size:.78rem;letter-spacing:.14em;text-transform:uppercase;color:#aeb8be;font-weight:700}
@@ -286,7 +286,7 @@ body.is-home main{max-width:none;padding:0}
 .pbar-img img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
 .pbar-img img.pbar-ph{object-fit:contain;padding:36px;opacity:.55}
 .pbar-go{position:absolute;right:16px;bottom:14px;width:42px;height:42px;border-radius:50%;background:var(--red);color:#fff;font-size:1.8rem;line-height:38px;text-align:center;z-index:2}
-@media (max-width:640px){.pbar{grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);min-height:150px}.pbar-tag{font-size:.92rem}.pbar-hl{font-size:.85rem}.pbar-text{padding:16px 10px 16px 18px}}
+@media (max-width:640px){.pbar{grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);min-height:220px}.pbar-tag{font-size:.92rem}.pbar-hl{font-size:.85rem}.pbar-text{padding:16px 10px 16px 18px}}
 
 /* ===== product page: visual first, short tiles ===== */
 .pside h1{font-size:clamp(1.8rem,4vw,2.5rem);margin-bottom:6px}
@@ -364,7 +364,7 @@ body.is-home main{max-width:none;padding:0}
 .tile{justify-content:center}
 
 /* products without graphics yet (Sling Connector) */
-.pbar.no-img{grid-template-columns:minmax(0,1fr);min-height:130px}
+.pbar.no-img{grid-template-columns:minmax(0,1fr)}
 .detail.nomedia{grid-template-columns:minmax(0,1fr)}
 .tile-body .vimgs{display:flex;gap:10px;margin-bottom:10px}
 .tile-body .vimgs img{flex:1;min-width:0;height:150px;object-fit:contain;background:#fff;border-radius:12px;cursor:zoom-in}
