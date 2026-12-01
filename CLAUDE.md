@@ -36,7 +36,7 @@ Installable web app (PWA) for an iPad at the Macori stand. English UI. Static fi
 - Do not show the flyers (they were only reference material).
 
 ## Open items
-- **Sling Connector**: page built from the datasheet (Connector SM-Series) plus 18 product photos (`img/products/sling/`; 06–12 are phone photos retouched to a white studio look). Datasheet typo: "Dimension (D): 25 mm / 0,98 lbs" (should be in).
+- **Sling Connector**: page built from the datasheet (Connector SM-Series) plus 18 product photos (`img/products/sling/`; 06–12 are phone photos retouched to a white studio look). Datasheet image corrected: Dimension (D) now reads "0,98 in" (the supplied PDF said "lbs").
 - Backpacks: website texts/photos plus datasheets (Fire Hawk Standard/XL, Castor, Yak, Rhino) as images in `img/docs/`.
 - BK25 diameter (1496 mm) equals BK16 in the supplied datasheet – possible typo, unconfirmed.
 - OneDrive: waiting for the Entra client ID; token lasts ~24 h, user must sign in again once a day (Settings).
