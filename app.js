@@ -573,6 +573,46 @@ async function scanImage(im, sync, scope) {
 
 /* ---------- leads list ---------- */
 let leadFilter = { status: 'all', product: 'all', level: 'all' };
+/* ---- grouping leads that were created separately (same company, two people) ---- */
+let mergeMode = false, mergeUndo = null; const mergeSel = new Set();
+const RANK = { curious: 0, interested: 1, hot: 2 };
+const coKey = c => (c || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/\b(?:s\.?l\.?u?|s\.?a\.?|ltd|llc|inc|gmbh|ag|kg|bv|nv|ab|oy|as|sas|srl|spa|lda|plc|co|company|group|the)\b/g, '').replace(/[^a-z0-9]/g, '');
+function mergeSuggestions() {
+  const by = {}; leads.forEach(l => { const k = coKey(l.company); if (k.length >= 3) (by[k] = by[k] || []).push(l); });
+  return Object.values(by).filter(g => g.length >= 2).slice(0, 3);
+}
+function mergeLeads(ids, mainId) {
+  const sel = ids.map(id => leads.find(l => l.id === id)).filter(Boolean); if (sel.length < 2) return;
+  const main = sel.find(l => l.id === mainId) || sel[0], others = sel.filter(l => l !== main);
+  mergeUndo = JSON.parse(JSON.stringify(leads));
+  const person = l => ({ id: 'p' + uid(), name: l.name || '', title: l.title || '', email: l.email || '', phone: l.phone || '', card: l.card || null });
+  const people = [...peopleOf(main)], seenE = new Set([main.email, ...people.map(p => p.email)].filter(Boolean).map(e => e.toLowerCase())), seenN = new Set([main.name, ...people.map(p => p.name)].filter(Boolean).map(n => n.toLowerCase()));
+  others.forEach(o => [person(o), ...peopleOf(o)].forEach(p => {
+    const dupe = (p.email && seenE.has(p.email.toLowerCase())) || (!p.email && p.name && seenN.has(p.name.toLowerCase()));
+    if (dupe) { const ex = people.find(q => q.email && p.email && q.email.toLowerCase() === p.email.toLowerCase()); if (ex && !ex.card && p.card) ex.card = p.card; return; }
+    if (p.email) seenE.add(p.email.toLowerCase()); if (p.name) seenN.add(p.name.toLowerCase());
+    if (p.name || p.email || p.phone || p.card) people.push({ ...p, id: p.id && p.id.startsWith('p') ? p.id : 'p' + uid() });
+  }));
+  main.people = people;
+  if (!main.company) main.company = (others.find(o => o.company) || {}).company || '';
+  main.products = [...new Set(sel.flatMap(l => l.products))];
+  const notes = []; sel.forEach(l => (l.notes || '').split('\n').map(x => x.trim()).filter(Boolean).forEach(x => { if (!notes.includes(x)) notes.push(x); })); main.notes = notes.join('\n');
+  main.level = sel.reduce((b, l) => RANK[l.level] > RANK[b] ? l.level : b, main.level);
+  main.emailed = sel.every(l => l.emailed);
+  main.createdAt = sel.map(l => l.createdAt).sort()[0] || main.createdAt;
+  leads = leads.filter(l => !others.includes(l)); saveLeads();
+  mergeMode = false; mergeSel.clear(); toast(`${sel.length} leads grouped into one`); leadsView();
+}
+function mergeDialog(ids) {
+  const sel = ids.map(id => leads.find(l => l.id === id)).filter(Boolean); if (sel.length < 2) return toast('Select at least two leads');
+  const d = $('#dlg');
+  d.innerHTML = `<h2>Group ${sel.length} leads into one</h2>
+    <p class="muted">They become one lead with several people. Choose who is the main contact – the others are kept as extra people, with their cards. Products and notes are combined.</p>
+    <div class="mpick">${sel.map((l, i) => `<label class="mrow"><input type="radio" name="mmain" value="${l.id}" ${i === 0 ? 'checked' : ''}><span><strong>${esc(l.name || '(no name)')}</strong><small>${esc([l.title, l.company, l.email].filter(Boolean).join(' · '))}</small></span></label>`).join('')}</div>
+    <div class="row" style="justify-content:flex-end;margin-top:16px"><button class="btn" value="no">Cancel</button><button class="btn primary" value="yes">Group</button></div>`;
+  d.onclick = e => { const v = e.target.tagName === 'BUTTON' ? e.target.value : ''; if (!v) return; const main = (d.querySelector('input[name=mmain]:checked') || {}).value; d.close(); if (v === 'yes') mergeLeads(ids, main); };
+  d.showModal();
+}
 function leadsView() {
   const f = leadFilter;
   const base = leads.filter(l => (f.status === 'all' || (f.status === 'sent') === !!l.emailed) && (f.product === 'all' || l.products.includes(f.product)));
@@ -591,7 +631,10 @@ function leadsView() {
       ${odEnabled() && odAccount ? `<button class="btn dark" id="odNow">Save to OneDrive now</button>` : ''}
       <button class="btn ${odEnabled() && odAccount ? '' : 'dark'}" id="xl" ${leads.length ? '' : 'disabled'}>Excel – share / save</button>
       <button class="btn" id="xlDl" ${leads.length ? '' : 'disabled'}>Download .xlsx</button>
+      ${leads.length >= 2 ? `<button class="btn ${mergeMode ? 'dark' : ''}" id="mergeBtn">${mergeMode ? 'Done' : 'Group leads'}</button>` : ''}
       <a class="btn primary" href="#lead">+ New lead</a></div>
+    ${mergeUndo ? `<div class="banner ok"><span>Leads grouped.</span><button type="button" class="btn small" id="mergeUndoBtn">Undo</button></div>` : ''}
+    ${mergeMode ? `<div class="banner"><span>Tick the leads that belong together, then tap <b>Group</b>.</span></div>` : mergeSuggestions().map((g, i) => `<div class="banner"><span><b>${g.length} leads from ${esc(g[0].company)}</b> – ${esc(g.map(l => l.name || '(no name)').join(', '))}</span><button type="button" class="btn small primary" data-suggest="${i}">Group them</button></div>`).join('')}
     <div class="stats">
       <button type="button" class="stat ${f.level === 'all' ? 'on' : ''}" data-flevel="all"><b>${base.length}</b>Total</button>
       <button type="button" class="stat hot ${f.level === 'hot' ? 'on' : ''}" data-flevel="hot"><b>${cnt('hot')}</b>Hot</button>
@@ -604,9 +647,18 @@ function leadsView() {
       <section class="group"><h2><span class="lvl ${k}">${LEVELS[k].short}</span> ${LEVELS[k].label} <span class="muted">(${by(k).length})</span></h2>
       ${by(k).map(leadRow).join('')}</section>` : '').join('')
       : `<div class="empty">No leads yet. Tap <strong>+ New lead</strong> to register the first contact.</div>`}
+    ${mergeMode ? `<div class="mbar" id="mbar"><span><b id="mcount">0</b> selected</span><span class="spacer"></span><button type="button" class="btn" id="mcancel">Cancel</button><button type="button" class="btn primary" id="mgo" disabled>Group</button></div>` : ''}
     ${leads.length ? `<p class="muted" style="margin-top:30px">Data is stored on this iPad. Export the Excel regularly as a backup.
       <a href="#" id="bk">Save backup (JSON)</a> · <a href="#" id="rs">Restore backup</a></p><input id="rsFile" type="file" accept=".json,application/json" hidden>` : `<p class="muted"><a href="#" id="rs">Restore backup</a></p><input id="rsFile" type="file" accept=".json,application/json" hidden>`}`;
   view.querySelectorAll('[data-act]').forEach(b => b.addEventListener('click', () => leadAction(b.dataset.act, b.dataset.id)));
+  const mb = $('#mergeBtn'); if (mb) mb.onclick = () => { mergeMode = !mergeMode; mergeSel.clear(); leadsView(); };
+  const mu = $('#mergeUndoBtn'); if (mu) mu.onclick = () => { leads = mergeUndo; mergeUndo = null; saveLeads(); toast('Grouping undone'); leadsView(); };
+  const sug = mergeSuggestions(); view.querySelectorAll('[data-suggest]').forEach(b => b.onclick = () => mergeDialog(sug[+b.dataset.suggest].map(l => l.id)));
+  const mbar = $('#mbar'); if (mbar) {
+    const upd = () => { $('#mcount').textContent = mergeSel.size; $('#mgo').disabled = mergeSel.size < 2; };
+    view.querySelectorAll('[data-msel]').forEach(cb => cb.addEventListener('change', () => { cb.checked ? mergeSel.add(cb.dataset.msel) : mergeSel.delete(cb.dataset.msel); upd(); }));
+    $('#mgo').onclick = () => mergeDialog([...mergeSel]); $('#mcancel').onclick = () => { mergeMode = false; mergeSel.clear(); leadsView(); }; upd();
+  }
   view.querySelectorAll('[data-flevel]').forEach(b => b.addEventListener('click', () => { leadFilter.level = (leadFilter.level === b.dataset.flevel ? 'all' : b.dataset.flevel); leadsView(); }));
   view.querySelectorAll('[data-fstatus]').forEach(b => b.addEventListener('click', () => { leadFilter.status = b.dataset.fstatus; leadsView(); }));
   view.querySelectorAll('[data-fprod]').forEach(b => b.addEventListener('click', () => { leadFilter.product = b.dataset.fprod; leadsView(); }));
@@ -622,7 +674,7 @@ function leadsView() {
 function leadRow(l) {
   const time = new Date(l.createdAt).toLocaleString('en-GB', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' });
   const ppl = peopleOf(l), cards = [l.card, ...ppl.map(p => p.card)].filter(Boolean);
-  return `<div class="lead ${l.emailed ? 'is-sent' : ''}"><div class="who">
+  return `<div class="lead ${l.emailed ? 'is-sent' : ''} ${mergeMode ? 'selectable' : ''}">${mergeMode ? `<label class="msel"><input type="checkbox" data-msel="${l.id}" ${mergeSel.has(l.id) ? 'checked' : ''}><span></span></label>` : ''}<div class="who">
       ${cards.length ? `<a href="#contact-${l.id}" class="lthumbs" aria-label="Open ${esc(l.name || 'contact')}">${cards.slice(0, 3).map(c => `<span class="lthumb"><img src="${c}" alt="Business card"></span>`).join('')}</a>` : ''}
       <div class="winfo">
       <a class="lname" href="#contact-${l.id}"><strong>${esc(l.name || '(no name)')}</strong></a> <span class="muted">· ${esc([l.title, l.company].filter(Boolean).join(', '))}</span>

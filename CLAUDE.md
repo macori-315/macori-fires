@@ -10,7 +10,7 @@ Installable web app (PWA) for an iPad at the Macori stand. English UI. Static fi
 - Business-card photo -> OCR (tesseract.js, bundled in `vendor/`) fills the form fields: `app.js` finds/straightens the card and runs adaptive OCR passes, `card.js` classifies the lines (multilingual patterns + layout). Benchmark in `tools/card-bench/`.
 - Live card scanner (`scanner.js`): camera preview, 4 corners detected on screen, auto-capture when steady, perspective-corrected card image (like the iPhone Notes scanner); shutter button and "Use a photo" as fallbacks.
 - A lead can have several people (extra `people[]` with name/title/email/phone/card; same company): list, contact page, follow-up email to everyone, extra "Contact N" columns in the Excel.
-- Leads list grouped by level, editable. The Total/Hot/Interested/Curious boxes are filters. Follow-up email draft per lead (mailto, editable dialog with Copy).
+- Leads list grouped by level, editable. The Total/Hot/Interested/Curious boxes are filters. "Group leads" merges separately-created leads into one (suggests leads with the same company; Undo banner). Follow-up email draft per lead (mailto, editable dialog with Copy).
 - Excel export (`xlsx`, SheetJS bundled): sheets "All leads", "Hot", "Interested", "Curious".
 - OneDrive auto-save (Microsoft Graph + MSAL, `vendor/msal-browser.min.js`): uploads the workbook to
   `OneDrive/European Rotors 2026/Macori-leads-European-Rotors-2026.xlsx` after every change. Needs
