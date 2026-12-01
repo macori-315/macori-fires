@@ -56,7 +56,7 @@ function home() {
   view.innerHTML = `
     <section class="home">
       <button class="home-gear" id="homeGear" aria-label="Settings">⚙</button>
-      <span class="od odStatus home-od" hidden></span>
+      <button type="button" class="od odStatus home-od" hidden></button>
       <div class="home-top">
         <img class="logo" src="img/logo-white.png" alt="Macori">
         <p class="home-tag">Built for the field</p>
@@ -730,7 +730,18 @@ async function odInit() {
     else odSet('off', 'Sign in to OneDrive');
   } catch (e) { console.warn(e); odSet('err', 'OneDrive sign-in failed'); }
 }
-function odSignIn() { if (msalApp) msalApp.loginRedirect({ scopes: SCOPES }); }
+function odSignIn() {
+  if (!msalApp) return toast('OneDrive is not ready yet – wait a moment and try again');
+  toast('Opening Microsoft sign-in…');
+  msalApp.loginRedirect({ scopes: SCOPES }).catch(e => { console.warn(e); toast('Could not open the Microsoft sign-in: ' + (e.errorMessage || e.message || 'unknown error').slice(0, 120)); });
+}
+/* the OneDrive chip (top bar / home) is a button: sign in, retry, or open the settings */
+document.addEventListener('click', e => {
+  if (!e.target.closest('.odStatus') || !odEnabled()) return;
+  if (!odAccount || odState === 'auth') return odSignIn();
+  if (odState === 'err' || odState === 'wait') { odDirty = true; odSync(); return toast('Saving to OneDrive…'); }
+  $('#btnSettings').click();
+});
 function odSignOut() { if (msalApp && odAccount) { const a = odAccount; odAccount = null; msalApp.logoutRedirect({ account: a, postLogoutRedirectUri: location.origin + location.pathname }); } }
 async function odToken() {
   try { return (await msalApp.acquireTokenSilent({ scopes: SCOPES, account: odAccount })).accessToken; }
