@@ -565,7 +565,14 @@ window.MACORI = {
     "img/products/sling/07.jpg",
     "img/products/sling/08.jpg",
     "img/products/sling/09.jpg",
-    "img/products/sling/10.jpg"
+    "img/products/sling/10.jpg",
+    "img/products/sling/11.jpg",
+    "img/products/sling/12.jpg",
+    "img/products/sling/13.jpg",
+    "img/products/sling/14.jpg",
+    "img/products/sling/15.jpg",
+    "img/products/sling/16.jpg",
+    "img/products/sling/17.jpg"
    ],
    "datasheets": [
     {
