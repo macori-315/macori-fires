@@ -1,4 +1,4 @@
-const V = 'macori-v28';
+const V = 'macori-v29';
 const FILES = 'macori-files';
 const CORE = ['./', 'index.html', 'styles.css', 'app.js', 'data.js', 'manifest.webmanifest',
   'vendor/xlsx.full.min.js', 'vendor/msal-browser.min.js', 'vendor/tesseract.min.js', 'vendor/worker.min.js',

@@ -9,9 +9,10 @@ window.MACORI = {
  "email": "info@macori.tech",
  "phone": "+34 931 248 149",
  "onedrive": {
-  "clientId": "",
+  "clientId": "aa260f52-06a2-4529-ad8b-cc56f69ed577",
   "folder": "European Rotors 2026",
-  "file": "Macori-leads-European-Rotors-2026.xlsx"
+  "file": "Macori-leads-European-Rotors-2026.xlsx",
+  "authority": "https://login.microsoftonline.com/e6352015-05af-496a-8912-8098acf0d8ce"
  },
  "corporateVideo": {
   "type": "youtube",

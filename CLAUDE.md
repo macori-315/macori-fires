@@ -40,7 +40,7 @@ Installable web app (PWA) for an iPad at the Macori stand. English UI. Static fi
 - **Sling Connector**: page built from the datasheet (Connector SM-Series) plus 18 product photos (`img/products/sling/`; 06–12 are phone photos retouched to a white studio look). Datasheet image corrected: Dimension (D) now reads "0,98 in" (the supplied PDF said "lbs").
 - Backpacks: website texts/photos plus datasheets (Fire Hawk Standard/XL, Castor, Yak, Rhino) as images in `img/docs/`.
 - BK25 diameter (1496 mm) equals BK16 in the supplied datasheet – possible typo, unconfirmed.
-- OneDrive: waiting for the Entra client ID; token lasts ~24 h, user must sign in again once a day (Settings).
+- OneDrive: client ID and tenant (authority) are set in `data.js`; waiting for the admin to grant the API permissions (Files.ReadWrite, User.Read) in Entra, then test sign-in on a real device. Token lasts ~24 h, user must sign in again once a day (Settings).
 - Everything still needs testing on the real iPad (camera, OCR with real cards, offline, install to home screen, OneDrive).
 - Videos are YouTube embeds and need internet.
 
