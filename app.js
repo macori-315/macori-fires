@@ -216,6 +216,13 @@ function openCatalogue(start) {
     <div class="catjump">${C.sections.map(x => `<button type="button" data-page="${x.page}">${esc(x.label)}</button>`).join('')}</div>
     <div class="catpages" id="catPages">${pages.map((src, i) => `<div class="catpage ${i === 0 || i === C.pages - 1 ? 'single' : ''}"><img src="${esc(src)}" alt="Page ${i + 1}" ${i < 3 ? '' : 'loading="lazy"'} decoding="async"></div>`).join('')}</div>`;
   const sc = d.querySelector('#catPages'), cnt = d.querySelector('#catCnt');
+  const fit = () => {                    // a spread must fit the screen whatever its orientation (portrait iPad / iPhone: fit the width)
+    const w = sc.clientWidth - 12, h = sc.clientHeight - 20; if (w <= 0 || h <= 0) return;
+    sc.style.setProperty('--ph', Math.floor(Math.min(h, w / (2481 / 1754))) + 'px');       // height of a double page
+    sc.style.setProperty('--ps', Math.floor(Math.min(h, w / (1241 / 1754))) + 'px');       // height of the single cover / back pages
+  };
+  fit(); const onResize = () => { fit(); go(cur + 1); }; window.addEventListener('resize', onResize); window.addEventListener('orientationchange', onResize);
+  d.addEventListener('close', () => { window.removeEventListener('resize', onResize); window.removeEventListener('orientationchange', onResize); }, { once: true });
   const go = n => { const el = sc.children[Math.max(0, Math.min(C.pages - 1, n - 1))]; sc.scrollTo({ left: el.offsetLeft - sc.offsetLeft, behavior: 'auto' }); };
   const upd = () => { const mid = sc.scrollLeft + sc.clientWidth / 2; let i = 0; for (const el of sc.children) { if (el.offsetLeft - sc.offsetLeft + el.offsetWidth > mid) break; i++; } cur = Math.min(i, C.pages - 1); cnt.textContent = `${cur + 1} / ${C.pages}`;
     d.querySelectorAll('.catjump button').forEach((b, k) => { const nx = C.sections[k + 1]; b.classList.toggle('on', cur + 1 >= C.sections[k].page && (!nx || cur + 1 < nx.page)); }); };
@@ -229,7 +236,7 @@ function openCatalogue(start) {
     d.style.setProperty('--catz', z); sc.classList.toggle('zoomed', z > 1); requestAnimationFrame(() => go(cur + 1));
   };
   d.style.setProperty('--catz', 1);
-  d.showModal(); requestAnimationFrame(() => { go(start); upd(); });
+  d.showModal(); fit(); requestAnimationFrame(() => { fit(); go(start); upd(); });
 }
 function zoomHandler(e) {
   const cat = e.target.closest('[data-catalogue]'); if (cat) return openCatalogue(+cat.dataset.catalogue || 1);
