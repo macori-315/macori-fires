@@ -686,6 +686,7 @@ function leadRow(l) {
     </div>
     <div class="row">
       <button class="btn primary small" data-act="mail" data-id="${l.id}" ${allEmails(l).length ? '' : 'disabled'}>Prepare email${ppl.length ? ' (all)' : ''}</button>
+      <button class="btn small" data-act="togglesent" data-id="${l.id}">${l.emailed ? 'Mark as not sent' : 'Mark as sent'}</button>
       <button class="btn small" data-act="edit" data-id="${l.id}">Edit</button>
       <button class="btn small danger" data-act="del" data-id="${l.id}">Delete</button>
     </div></div>`;
@@ -714,7 +715,7 @@ function contactView(id) {
         ${row('Interested in', l.products.length ? `<div class="tags" style="margin:0">${l.products.map(pid => `<span class="tag">${esc(prod(pid)?.name || pid)}</span>`).join('')}</div>` : '')}
         ${row('Notes', l.notes ? `<span style="white-space:pre-wrap">${esc(l.notes)}</span>` : '')}
         ${row('Registered', esc(when))}
-        ${row('Follow-up email', l.emailed ? '<span class="sent">✓ sent</span>' : 'Not sent yet')}
+        ${row('Follow-up email', `${l.emailed ? '<span class="sent">✓ sent</span>' : 'Not sent yet'} <button type="button" class="btn small" data-act="togglesent" data-id="${l.id}" style="margin-left:10px">${l.emailed ? 'Mark as not sent' : 'Mark as sent'}</button>`)}
       </div>
     </div>`;
   view.querySelectorAll('[data-act]').forEach(b => b.addEventListener('click', () => {
@@ -725,6 +726,7 @@ function contactView(id) {
 function leadAction(act, id) {
   const l = leads.find(x => x.id === id); if (!l) return;
   if (act === 'edit') { location.hash = '#lead-' + id; }
+  if (act === 'togglesent') setSent(id, !l.emailed);
   if (act === 'del') confirmDlg(`Delete ${l.name || 'this lead'}?`, 'This cannot be undone.', () => { leads = leads.filter(x => x.id !== id); saveLeads(); leadsView(); toast('Lead deleted'); });
   if (act === 'mail') {
     emailDialog(l);
@@ -733,6 +735,26 @@ function leadAction(act, id) {
 
 /* ---------- follow-up email ---------- */
 function joinNames(a) { return a.length > 1 ? a.slice(0, -1).join(', ') + ' and ' + a[a.length - 1] : a[0] || ''; }
+/* ---- "sent" status: never automatic; the user confirms it, and can always change it ---- */
+let pendingSent = null;
+function setSent(id, val) {
+  const l = leads.find(x => x.id === id); if (!l) return;
+  l.emailed = !!val; saveLeads();
+  if (location.hash === '#leads') leadsView(); else if (location.hash.startsWith('#contact-')) contactView(location.hash.slice(9));   // re-draw in place (no jump to the top)
+  toast(val ? 'Marked as sent' : 'Marked as not sent');
+}
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden || !pendingSent) return;
+  const p = pendingSent; pendingSent = null;
+  const l = leads.find(x => x.id === p.id); if (!l || l.emailed || Date.now() - p.at > 90 * 60 * 1000) return;
+  setTimeout(() => {
+    const d = $('#dlg'); if (d.open) return;
+    d.className = ''; d.innerHTML = `<h2>Did you send the email?</h2><p class="muted">To ${esc(l.name || 'this lead')}${peopleOf(l).length ? ' and the others' : ''}. It is only marked as sent if you say so.</p>
+      <div class="row" style="justify-content:flex-end;margin-top:16px"><button class="btn" value="no">Not yet</button><button class="btn primary" value="yes">Yes, mark as sent</button></div>`;
+    d.onclick = e => { const v = e.target.tagName === 'BUTTON' ? e.target.value : ''; if (!v) return; d.close(); if (v === 'yes') setSent(l.id, true); };
+    d.showModal();
+  }, 350);
+});
 function buildEmail(l) {
   const ppl = [{ name: l.name }, ...peopleOf(l)], firsts = ppl.map(p => (p.name || '').trim().split(/\s+/)[0]).filter(Boolean);
   const first = joinNames(firsts) || 'there', both = ppl.length > 1 ? (ppl.length === 2 ? 'both ' : 'all ') : '';
@@ -768,7 +790,7 @@ function emailDialog(l) {
     <div class="field" style="margin-top:10px"><label class="lbl">Message (edit if you like)</label><textarea id="mBody" style="min-height:260px">${esc(m.body)}</textarea></div>
     <div class="row" style="justify-content:flex-end;margin-top:16px"><button class="btn" value="close">Close</button><button class="btn" value="copy">Copy text</button><button class="btn primary" value="open">Open in Mail</button></div>`;
   const cur = () => ({ to: $('#mTo').value.trim(), subject: $('#mSub').value, body: $('#mBody').value, bcc: m.bcc });
-  const sent = () => { l.emailed = true; saveLeads(); if (location.hash === '#leads') leadsView(); };
+  const sent = () => { pendingSent = { id: l.id, at: Date.now() }; };   // not marked yet: we ask when the user is back in the app
   d.onclick = async e => {
     const v = e.target.value; if (!v) return;
     if (v === 'close') return d.close();
@@ -951,6 +973,7 @@ if ('serviceWorker' in navigator) {
     reloaded = true; location.reload();
   });
   navigator.serviceWorker.register('sw.js').then(reg => {
+    if (!reg) return;
     document.addEventListener('visibilitychange', () => { if (!document.hidden) reg.update().catch(() => {}); });
     window.addEventListener('online', () => reg.update().catch(() => {}));
   }).catch(() => {});
