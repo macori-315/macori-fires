@@ -623,8 +623,8 @@ window.MACORI = {
   }
  ],
  "catalogue": {
-  "title": "Catalogue 2025",
-  "pdf": "files/MACORI-Catalogue-2025.pdf",
+  "title": "Catalogue",
+  "pdf": "files/MACORI-Catalogue.pdf",
   "pages": 31,
   "cover": "img/catalogue/p-01.jpg",
   "imgDir": "img/catalogue/p-",
