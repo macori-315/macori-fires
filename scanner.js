@@ -15,48 +15,126 @@
     return out;
   }
 
-  /* ---- find the card in one (small) RGBA frame ---- */
-  function detectQuad(p, w, h) {
-    const bw = Math.max(3, Math.round(Math.min(w, h) * 0.05)), S = [[], [], []];
-    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) if (y < bw || y >= h - bw || x < bw || x >= w - bw) { const i = (y * w + x) * 4; S[0].push(p[i]); S[1].push(p[i + 1]); S[2].push(p[i + 2]); }
-    const med = a => { a.sort((u, v) => u - v); return a[a.length >> 1]; }, bg = S.map(med);
-    let d = new Float32Array(w * h), mx = 0;
-    for (let i = 0; i < w * h; i++) { const dr = p[i * 4] - bg[0], dg = p[i * 4 + 1] - bg[1], db = p[i * 4 + 2] - bg[2]; d[i] = Math.sqrt(dr * dr + dg * dg + db * db); }
-    d = boxMean(d, w, h, 1);
-    for (let i = 0; i < d.length; i++) if (d[i] > mx) mx = d[i];
-    if (mx < 30) return { ok: false, why: 'flat' };
+  /* ---- find the card in one (small) RGBA frame ----
+     1) model the table colour (a plane fitted to the frame border, so lighting gradients do not matter)
+     2) "how different is every pixel from the table" map
+     3) try several thresholds, from strict to very soft (dark cards on dark tables need the soft ones); each result
+        is cleaned (gaps closed, holes filled), reduced to 4 corners and scored by how well it is a rectangle
+     4) the best-scoring candidate wins */
+  function fitPlane(p, w, h, bw) {                       // least-squares plane per channel over the border pixels
+    const out = [];
+    for (let c = 0; c < 3; c++) {
+      let n = 0, sx = 0, sy = 0, sxx = 0, syy = 0, sxy = 0, sv = 0, sxv = 0, syv = 0;
+      for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+        if (!(y < bw || y >= h - bw || x < bw || x >= w - bw)) continue;
+        const v = p[(y * w + x) * 4 + c]; n++; sx += x; sy += y; sxx += x * x; syy += y * y; sxy += x * y; sv += v; sxv += x * v; syv += y * v;
+      }
+      // solve [sxx sxy sx; sxy syy sy; sx sy n] * [a b c] = [sxv syv sv]
+      const M = [[sxx, sxy, sx, sxv], [sxy, syy, sy, syv], [sx, sy, n, sv]];
+      for (let i = 0; i < 3; i++) { let piv = i; for (let r = i + 1; r < 3; r++) if (Math.abs(M[r][i]) > Math.abs(M[piv][i])) piv = r; [M[i], M[piv]] = [M[piv], M[i]]; const dv = M[i][i] || 1e-9; for (let k = i; k < 4; k++) M[i][k] /= dv; for (let r = 0; r < 3; r++) if (r !== i) { const f = M[r][i]; for (let k = i; k < 4; k++) M[r][k] -= f * M[i][k]; } }
+      out.push([M[0][3], M[1][3], M[2][3]]);
+    }
+    return out;
+  }
+  function otsuOf(d, mx) {
     const hist = new Float64Array(256); for (let i = 0; i < d.length; i++) hist[Math.min(255, Math.floor(d[i] / (mx + 1e-6) * 256))]++;
     const tot = d.length; let sumAll = 0; for (let i = 0; i < 256; i++) sumAll += i * hist[i];
     let wB = 0, sumB = 0, bestV = -1, bestT = 0;
     for (let i = 0; i < 256; i++) { wB += hist[i]; if (!wB) continue; const wF = tot - wB; if (!wF) break; sumB += i * hist[i]; const mB = sumB / wB, mF = (sumAll - sumB) / wF, v = wB * wF * (mB - mF) * (mB - mF); if (v > bestV) { bestV = v; bestT = i; } }
-    const thr = Math.max((bestT + 1) * (mx + 1e-6) / 256, 24);
-    const mask = new Uint8Array(w * h); for (let i = 0; i < w * h; i++) mask[i] = d[i] > thr ? 1 : 0;
-    const seen = new Uint8Array(w * h), q = new Int32Array(w * h); let best = null, bs = 0;
-    for (let i = 0; i < w * h; i++) {
-      if (!mask[i] || seen[i]) continue;
-      let qs = 0, qe = 0; q[qe++] = i; seen[i] = 1; let n = 0, minS = 1e9, maxS = -1e9, minD = 1e9, maxD = -1e9, tl, br, tr, bl;
-      while (qs < qe) {
-        const j = q[qs++], jy = (j / w) | 0, jx = j - jy * w; n++;
-        const s = jx + jy, df = jx - jy;
-        if (s < minS) { minS = s; tl = [jx, jy]; } if (s > maxS) { maxS = s; br = [jx, jy]; } if (df > maxD) { maxD = df; tr = [jx, jy]; } if (df < minD) { minD = df; bl = [jx, jy]; }
-        if (jx > 0 && mask[j - 1] && !seen[j - 1]) { seen[j - 1] = 1; q[qe++] = j - 1; } if (jx < w - 1 && mask[j + 1] && !seen[j + 1]) { seen[j + 1] = 1; q[qe++] = j + 1; }
-        if (jy > 0 && mask[j - w] && !seen[j - w]) { seen[j - w] = 1; q[qe++] = j - w; } if (jy < h - 1 && mask[j + w] && !seen[j + w]) { seen[j + w] = 1; q[qe++] = j + w; }
-      }
-      if (n > bs) { bs = n; best = { n, quad: [tl, tr, br, bl] }; }
+    return (bestT + 1) * (mx + 1e-6) / 256;
+  }
+  function cleanMask(mask, w, h) {                       // close small gaps (3x3 dilate then erode) and fill holes
+    const dil = new Uint8Array(w * h), ero = new Uint8Array(w * h);
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { let v = 0; for (let dy = -1; dy <= 1 && !v; dy++) { const yy = y + dy; if (yy < 0 || yy >= h) continue; for (let dx = -1; dx <= 1; dx++) { const xx = x + dx; if (xx >= 0 && xx < w && mask[yy * w + xx]) { v = 1; break; } } } dil[y * w + x] = v; }
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { let v = 1; for (let dy = -1; dy <= 1 && v; dy++) { const yy = y + dy; if (yy < 0 || yy >= h) { v = 0; break; } for (let dx = -1; dx <= 1; dx++) { const xx = x + dx; if (xx < 0 || xx >= w || !dil[yy * w + xx]) { v = 0; break; } } } ero[y * w + x] = v; }
+    // holes: everything not reachable from the border through background is part of the object
+    const bgReach = new Uint8Array(w * h), q = new Int32Array(w * h); let qs = 0, qe = 0;
+    const push = i => { if (!ero[i] && !bgReach[i]) { bgReach[i] = 1; q[qe++] = i; } };
+    for (let x = 0; x < w; x++) { push(x); push((h - 1) * w + x); } for (let y = 0; y < h; y++) { push(y * w); push(y * w + w - 1); }
+    while (qs < qe) { const j = q[qs++], jy = (j / w) | 0, jx = j - jy * w; if (jx > 0) push(j - 1); if (jx < w - 1) push(j + 1); if (jy > 0) push(j - w); if (jy < h - 1) push(j + w); }
+    for (let i = 0; i < w * h; i++) ero[i] = bgReach[i] ? 0 : 1;
+    return ero;
+  }
+  function hullQuad(pts) {                               // convex hull -> 4 corners (drop the vertex that costs the least area until 4 remain)
+    pts.sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+    const cross = (o, a, b) => (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]);
+    const lo = []; for (const p of pts) { while (lo.length >= 2 && cross(lo[lo.length - 2], lo[lo.length - 1], p) <= 0) lo.pop(); lo.push(p); }
+    const up = []; for (let i = pts.length - 1; i >= 0; i--) { const p = pts[i]; while (up.length >= 2 && cross(up[up.length - 2], up[up.length - 1], p) <= 0) up.pop(); up.push(p); }
+    let H = lo.slice(0, -1).concat(up.slice(0, -1));
+    const triArea = (a, b, c) => Math.abs(cross(a, b, c)) / 2;
+    while (H.length > 4) {
+      let bi = 0, bv = Infinity;
+      for (let i = 0; i < H.length; i++) { const v = triArea(H[(i + H.length - 1) % H.length], H[i], H[(i + 1) % H.length]); if (v < bv) { bv = v; bi = i; } }
+      // removing a vertex pushes the two neighbouring edges out to meet; keep it simple and exact enough: just drop it
+      H.splice(bi, 1);
     }
-    if (!best) return { ok: false, why: 'none' };
-    const Q = best.quad.map(([x, y]) => [x + 0.5, y + 0.5]);
+    if (H.length < 4) return null;
+    const cx = H.reduce((s, p) => s + p[0], 0) / 4, cy = H.reduce((s, p) => s + p[1], 0) / 4;
+    H.sort((a, b) => Math.atan2(a[1] - cy, a[0] - cx) - Math.atan2(b[1] - cy, b[0] - cx));      // clockwise on screen
+    let k = 0, best = 1e9; H.forEach((p, i) => { if (p[0] + p[1] < best) { best = p[0] + p[1]; k = i; } });
+    return [0, 1, 2, 3].map(i => H[(k + i) % 4]);        // TL, TR, BR, BL
+  }
+  const OUT_PX = 2.0;                                    // the hull of boundary pixel centres sits about one pixel inside the real edge
+  function offsetQuad(Q, dlt) {                          // move every edge outward by dlt pixels and re-intersect them
+    const cx = Q.reduce((s, p) => s + p[0], 0) / 4, cy = Q.reduce((s, p) => s + p[1], 0) / 4, L = [];
+    for (let i = 0; i < 4; i++) {
+      const a = Q[i], b = Q[(i + 1) % 4], dx = b[0] - a[0], dy = b[1] - a[1], len = Math.hypot(dx, dy) || 1; let nx = dy / len, ny = -dx / len;
+      if (nx * (a[0] - cx) + ny * (a[1] - cy) < 0) { nx = -nx; ny = -ny; }
+      L.push({ p: [a[0] + nx * dlt, a[1] + ny * dlt], d: [dx, dy] });
+    }
+    const inter = (l1, l2) => { const den = l1.d[0] * l2.d[1] - l1.d[1] * l2.d[0]; if (Math.abs(den) < 1e-9) return l1.p; const t = ((l2.p[0] - l1.p[0]) * l2.d[1] - (l2.p[1] - l1.p[1]) * l2.d[0]) / den; return [l1.p[0] + l1.d[0] * t, l1.p[1] + l1.d[1] * t]; };
+    return [inter(L[3], L[0]), inter(L[0], L[1]), inter(L[1], L[2]), inter(L[2], L[3])];
+  }
+  function candidate(mask, w, h) {
+    const seen = new Uint8Array(w * h), q = new Int32Array(w * h); let bestN = 0, bestStart = -1;
+    for (let i = 0; i < w * h; i++) {                    // largest connected component
+      if (!mask[i] || seen[i]) continue; let qs = 0, qe = 0; q[qe++] = i; seen[i] = 1;
+      while (qs < qe) { const j = q[qs++], jy = (j / w) | 0, jx = j - jy * w; if (jx > 0 && mask[j - 1] && !seen[j - 1]) { seen[j - 1] = 1; q[qe++] = j - 1; } if (jx < w - 1 && mask[j + 1] && !seen[j + 1]) { seen[j + 1] = 1; q[qe++] = j + 1; } if (jy > 0 && mask[j - w] && !seen[j - w]) { seen[j - w] = 1; q[qe++] = j - w; } if (jy < h - 1 && mask[j + w] && !seen[j + w]) { seen[j + w] = 1; q[qe++] = j + w; } }
+      if (qe > bestN) { bestN = qe; bestStart = i; }
+    }
+    if (bestStart < 0 || bestN < 0.05 * w * h) return null;
+    // boundary points of that component
+    const comp = new Uint8Array(w * h), qq = new Int32Array(w * h); let qs = 0, qe = 0; qq[qe++] = bestStart; comp[bestStart] = 1;
+    const pts = [];
+    while (qs < qe) { const j = qq[qs++], jy = (j / w) | 0, jx = j - jy * w; let edge = false;
+      const nb = [[jx - 1, jy], [jx + 1, jy], [jx, jy - 1], [jx, jy + 1]];
+      for (const [nx, ny] of nb) { if (nx < 0 || ny < 0 || nx >= w || ny >= h || !mask[ny * w + nx]) { edge = true; continue; } const nj = ny * w + nx; if (!comp[nj]) { comp[nj] = 1; qq[qe++] = nj; } }
+      if (edge) pts.push([jx, jy]); }
+    const Q = hullQuad(pts); if (!Q) return null;
+    return { n: bestN, quad: offsetQuad(Q.map(([x, y]) => [x + 0.5, y + 0.5]), OUT_PX) };
+  }
+  function evaluate(c, w, h) {
+    const Q = c.quad, dist = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
     const area = Math.abs(Q.reduce((s, [x, y], i) => { const [x2, y2] = Q[(i + 1) % 4]; return s + (x * y2 - x2 * y); }, 0)) / 2;
-    const frac = area / (w * h), fill = best.n / Math.max(1, area);
-    const dist = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
-    const W = (dist(Q[0], Q[1]) + dist(Q[3], Q[2])) / 2, H = (dist(Q[0], Q[3]) + dist(Q[1], Q[2])) / 2, ar = W / Math.max(1, H);
+    const frac = area / (w * h), fill = c.n / Math.max(1, area);
+    const Wd = (dist(Q[0], Q[1]) + dist(Q[3], Q[2])) / 2, Ht = (dist(Q[0], Q[3]) + dist(Q[1], Q[2])) / 2, ar = Wd / Math.max(1, Ht);
     const m = Math.max(2, 0.012 * Math.min(w, h)), inside = Q.every(([x, y]) => x > m && y > m && x < w - m && y < h - m);
-    const res = { quad: Q.map(([x, y]) => [x / w, y / h]), frac, fill, ar, inside };
-    if (frac < 0.12 || frac > 0.9) return Object.assign(res, { ok: false, why: 'size' });
-    if (fill < 0.72 || fill > 1.2) return Object.assign(res, { ok: false, why: 'shape' });
-    if (!((ar >= 1.2 && ar <= 2.4) || (ar >= 0.42 && ar <= 0.83))) return Object.assign(res, { ok: false, why: 'ratio' });
-    if (!inside) return Object.assign(res, { ok: false, why: 'edge' });
-    return Object.assign(res, { ok: true });
+    let angOk = true;                                    // corners near 90 degrees (perspective allows some slack)
+    for (let i = 0; i < 4; i++) { const a = Q[(i + 3) % 4], b = Q[i], c2 = Q[(i + 1) % 4], v1 = [a[0] - b[0], a[1] - b[1]], v2 = [c2[0] - b[0], c2[1] - b[1]], cos = (v1[0] * v2[0] + v1[1] * v2[1]) / (Math.hypot(...v1) * Math.hypot(...v2) + 1e-9); if (Math.abs(cos) > 0.55) angOk = false; }
+    let why = '';
+    if (frac < 0.1 || frac > 0.9) why = 'size'; else if (fill < 0.84 || fill > 1.12) why = 'shape'; else if (!((ar >= 1.2 && ar <= 2.4) || (ar >= 0.42 && ar <= 0.83))) why = 'ratio'; else if (!inside) why = 'edge'; else if (!angOk) why = 'angles';
+    return { quad: Q.map(([x, y]) => [x / w, y / h]), frac, fill, ar, inside, ok: !why, why: why || undefined, score: fill - Math.abs(1 - fill) * 2 + Math.min(frac, 0.4) };
+  }
+  function detectQuad(p, w, h, opt) {
+    const bw = Math.max(3, Math.round(Math.min(w, h) * 0.05)), plane = fitPlane(p, w, h, bw);
+    let d = new Float32Array(w * h), mx = 0;
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const i = y * w + x; let s = 0; for (let c = 0; c < 3; c++) { const e = p[i * 4 + c] - (plane[c][0] * x + plane[c][1] * y + plane[c][2]); s += e * e; } d[i] = Math.sqrt(s); }
+    d = boxMean(d, w, h, 1);
+    for (let i = 0; i < d.length; i++) if (d[i] > mx) mx = d[i];
+    if (mx < 14) return { ok: false, why: 'flat' };
+    const T0 = Math.max(otsuOf(d, mx), 24), list = [T0, T0 * 0.72, T0 * 0.5, 36, 28, 22, 17, 13, 10].filter((t, i, a) => t >= 9 && a.indexOf(t) === i).sort((a, b) => b - a);
+    let best = null, bestAny = null; const dbg = [];
+    let tried = 0;
+    for (const T of list) {
+      tried++;
+      const mask = new Uint8Array(w * h); for (let i = 0; i < w * h; i++) mask[i] = d[i] > T ? 1 : 0;
+      const c = candidate(cleanMask(mask, w, h), w, h); if (!c) continue;
+      const r = evaluate(c, w, h); r.threshold = T; if (opt && opt.prevT && Math.abs(T - opt.prevT) / opt.prevT < 0.1) r.score += 0.25; if (opt && opt.debug) dbg.push({ T, frac: r.frac, fill: r.fill, ar: r.ar, ok: r.ok, why: r.why, score: r.score });
+      if (!bestAny || r.score > bestAny.score) bestAny = r;
+      if (r.ok && (!best || r.score > best.score)) best = r;
+      if (best && tried >= 3) break;                              // compare at least three thresholds (a glare can make the strict one find only part of the card)
+    }
+    const out = best || bestAny || { ok: false, why: 'none' }; if (opt && opt.debug) out.dbg = dbg; return out;
   }
 
   /* ---- perspective correction: quad (4 corners TL,TR,BR,BL in source pixels) -> straight rectangle ---- */
@@ -108,7 +186,7 @@
       <div class="sc-bottom"><button type="button" class="sc-shutter" data-a="shutter" aria-label="Capture"></button></div>`;
     document.body.appendChild(el); document.body.classList.add('scanning');
     const video = el.querySelector('video'), ov = el.querySelector('canvas'), hint = el.querySelector('#scHint');
-    let stream = null, timer = 0, steady = 0, last = null, lastOkAt = 0, busy = false, started = Date.now(), closed = false;
+    let stream = null, timer = 0, steady = 0, last = null, lastT = 0, sm = null, lastOkAt = 0, busy = false, started = Date.now(), closed = false;
     const close = () => { if (closed) return; closed = true; active = false; clearTimeout(timer); if (stream) stream.getTracks().forEach(t => t.stop()); el.remove(); document.body.classList.remove('scanning'); document.removeEventListener('keydown', onKey); document.removeEventListener('visibilitychange', onVis); };
     const onKey = e => { if (e.key === 'Escape') close(); }, onVis = () => { if (document.hidden) close(); };
     document.addEventListener('keydown', onKey); document.addEventListener('visibilitychange', onVis);
@@ -149,16 +227,21 @@
         const sw = 320, sh = Math.max(8, Math.round(320 * video.videoHeight / video.videoWidth));
         if (small.width !== sw || small.height !== sh) { small.width = sw; small.height = sh; }
         sx.drawImage(video, 0, 0, sw, sh);
-        const res = detectQuad(sx.getImageData(0, 0, sw, sh).data, sw, sh);
+        const res = detectQuad(sx.getImageData(0, 0, sw, sh).data, sw, sh, { prevT: lastT });
         if (res.ok) {
-          lastOkAt = Date.now();
-          const disp = last ? res.quad.reduce((s, [x, y], i) => s + Math.hypot(x - last.quad[i][0], y - last.quad[i][1]), 0) / 4 : 1;
-          steady = disp < 0.012 ? steady + 1 : 1; last = res;
+          lastOkAt = Date.now(); lastT = res.threshold || lastT;
+          // the outline is the running average of the last detections: it hardly flickers, and it is what gets captured
+          const prevSm = sm, jump = prevSm ? res.quad.reduce((s, [x, y], i) => s + Math.hypot(x - prevSm[i][0], y - prevSm[i][1]), 0) / 4 : 1;
+          sm = prevSm && jump < 0.06 ? res.quad.map(([x, y], i) => [(prevSm[i][0] + x) / 2, (prevSm[i][1] + y) / 2]) : res.quad.map(p => p.slice());
+          const disp = prevSm && jump < 0.06 ? sm.reduce((s, [x, y], i) => s + Math.hypot(x - prevSm[i][0], y - prevSm[i][1]), 0) / 4 : 1;
+          steady = disp < 0.01 ? steady + 1 : (disp < 0.02 ? steady : 1); res.quad = sm; last = res;
+          if (root.__scanDebug) (root.__scanLog = root.__scanLog || []).push({ ok: true, disp: +disp.toFixed(4), steady, thr: res.threshold && Math.round(res.threshold) });
           hint.textContent = steady >= STEADY ? 'Captured' : 'Hold steady…';
           draw(res, Math.min(1, steady / STEADY));
           if (steady >= STEADY) { capture(res); return; }
         } else {
-          steady = Math.max(0, steady - 2); if (steady === 0) last = null;
+          steady = Math.max(0, steady - 2); if (steady === 0) { last = null; sm = null; }
+          if (root.__scanDebug) (root.__scanLog = root.__scanLog || []).push({ ok: false, why: res.why, steady });
           hint.textContent = Date.now() - started > 7000 ? 'Can’t find it? Tap the shutter' : 'Looking for the card…';
           draw(res.quad ? res : null, 0);
         }
@@ -169,7 +252,7 @@
       if (busy || closed) return; busy = true; hint.textContent = 'Captured'; el.classList.add('flash');
       const full = mk(video.videoWidth, video.videoHeight); full.getContext('2d').drawImage(video, 0, 0);
       let out = full;
-      if (res && res.quad) { try { out = warp(full, shrink(res.quad.map(([x, y]) => [x * full.width, y * full.height]), 0.012), 2400); } catch (e) { out = full; } }
+      if (res && res.quad) { try { out = warp(full, shrink(res.quad.map(([x, y]) => [x * full.width, y * full.height]), 0.004), 2400); } catch (e) { out = full; } }
       close(); opts.onCapture && opts.onCapture(out);
     }
     tick();

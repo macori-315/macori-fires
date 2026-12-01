@@ -254,6 +254,35 @@ const blankPerson = () => ({ id: 'p' + uid(), name: '', title: '', email: '', ph
 const peopleOf = l => (l.people || []).filter(Boolean);
 const allEmails = l => [...new Map([l.email, ...peopleOf(l).map(p => p.email)].map(e => (e || '').trim()).filter(Boolean).map(e => [e.toLowerCase(), e])).values()];
 const PFIELDS = ['name', 'title', 'email', 'phone'];
+
+/* ---------- company logo, from the e-mail domain ---------- */
+const WEBMAIL = new Set('gmail googlemail hotmail outlook live msn yahoo ymail icloud me mac aol gmx web protonmail proton pm mail libero virgilio orange wanadoo free laposte sfr t-online yandex qq 163 126 telefonica movistar terra bol uol zoho fastmail tutanota hey seznam wp o2 interia onet bluewin sapo netcabo vodafone tiscali skynet telenet ziggo kpnmail planet btinternet sky talktalk ntlworld'.split(' '));
+const TWO_LEVEL = new Set('co.uk org.uk gov.uk ac.uk com.au co.nz com.br com.mx com.tr com.cy co.za co.jp com.ar com.cn com.pl com.es com.pt co.il com.sg com.hk com.my com.ua com.gr'.split(' '));
+function regDomain(d) { const p = d.split('.'); if (p.length <= 2) return d; return TWO_LEVEL.has(p.slice(-2).join('.')) ? p.slice(-3).join('.') : p.slice(-2).join('.'); }
+function companyDomain(l) {            // first e-mail of the lead (or of its people) that is not a webmail address
+  for (const e of allEmails(l)) { const d = ((e.split('@')[1]) || '').toLowerCase().trim(); if (!d || !d.includes('.') || WEBMAIL.has(d.split('.')[0])) continue; return regDomain(d); }
+  return '';
+}
+const logoSrc = d => `https://t1.gstatic.com/faviconV2?client=SOCIAL&type=FAVICON&fallback_opts=TYPE,SIZE,URL&url=${encodeURIComponent('https://' + d)}&size=128`;
+const LEGAL_WORDS = /^(?:s\.?l\.?u?\.?|s\.?a\.?|ltd\.?|llc|inc\.?|gmbh|ag|kg|bv|nv|ab|oy|as|sas|srl|spa|lda|plc|co\.?|the|de|del|la|el|los|las|of|and|&)$/i;
+function initials(t) {
+  const w = (t || '').replace(/[^\p{L}\p{N}\s&'.-]/gu, ' ').split(/\s+/).filter(x => x && !LEGAL_WORDS.test(x));
+  if (!w.length) return '?'; const f = x => (x.match(/\p{L}|\p{N}/u) || ['?'])[0].toUpperCase();
+  return w.length === 1 ? f(w[0]) : f(w[0]) + f(w[1]);
+}
+let logoState = store.get('macori.logos', {});            // domain -> { none: timestamp } when the lookup only gave a tiny / default icon
+function logoHtml(l, cls) {
+  const d = settings.logos === false ? '' : companyDomain(l), st = logoState[d], skip = !d || (st && Date.now() - st.none < 14 * 864e5);
+  return `<span class="clogo ${cls || ''}" ${skip ? '' : `data-dom="${esc(d)}"`}><b>${esc(initials(l.company || l.name))}</b>${skip ? '' : `<img src="${esc(logoSrc(d))}" alt="" referrerpolicy="no-referrer">`}</span>`;
+}
+function wireLogos(root) {
+  (root || document).querySelectorAll('.clogo[data-dom] img').forEach(img => {
+    const box = img.parentElement, d = box.dataset.dom;
+    const ok = () => { if (img.naturalWidth < 48) { logoState[d] = { none: Date.now() }; store.set('macori.logos', logoState); img.remove(); } else box.classList.add('has'); };
+    if (img.complete && img.naturalWidth) ok(); else if (!img.complete) img.addEventListener('load', ok, { once: true });
+    img.addEventListener('error', () => img.remove(), { once: true });             // offline / blocked: keep the initials (and try again next time)
+  });
+}
 const fid = (scope, f) => scope === 'main' ? f : `${scope}_${f}`;
 
 function leadForm(editId) {
@@ -296,7 +325,7 @@ function renderLeadForm(editing, focusPid) {
     </div>
     <form id="f" class="form" autocomplete="off">
       <div class="field"><label class="lbl" for="name">Name</label><input id="name" type="text" value="${esc(d.name)}" autocapitalize="words"></div>
-      <div class="field"><label class="lbl" for="company">Company</label><input id="company" type="text" value="${esc(d.company)}" autocapitalize="words"></div>
+      <div class="field"><label class="lbl" for="company" style="display:flex;align-items:center;gap:8px">Company <span id="formLogo"></span></label><input id="company" type="text" value="${esc(d.company)}" autocapitalize="words"></div>
       <div class="field"><label class="lbl" for="title">Job title</label><input id="title" type="text" value="${esc(d.title)}" autocapitalize="words"></div>
       <div class="field"><label class="lbl" for="email">Email</label><input id="email" type="email" value="${esc(d.email)}" autocapitalize="none" inputmode="email"></div>
       <div class="field"><label class="lbl" for="phone">Phone (optional)</label><input id="phone" type="tel" value="${esc(d.phone)}"></div>
@@ -322,8 +351,10 @@ function renderLeadForm(editing, focusPid) {
     d.level = (view.querySelector('input[name=level]:checked') || {}).value || 'interested';
     d.people.forEach(p => PFIELDS.forEach(f => { const el = $('#' + fid(p.id, f)); if (el) p[f] = el.value.trim(); }));
   };
-  $('#f').addEventListener('input', sync);
-  $('#f').addEventListener('change', sync);
+  let shownDom = null; const showLogo = () => { const d = settings.logos === false ? '' : companyDomain(d0()); if (d === shownDom) return; shownDom = d; const el = $('#formLogo'); if (!el) return; el.innerHTML = d ? logoHtml(d0(), 'xs') : ''; wireLogos(el); };
+  const d0 = () => ({ company: d.company, name: d.name, email: d.email, people: d.people });
+  $('#f').addEventListener('input', () => { sync(); clearTimeout(showLogo.t); showLogo.t = setTimeout(showLogo, 500); });
+  $('#f').addEventListener('change', () => { sync(); showLogo(); }); showLogo();
   $('#cancel').addEventListener('click', () => { draft = null; location.hash = editing ? '#leads' : '#lead'; if (!editing) route(); });
   $('#f').addEventListener('submit', e => {
     e.preventDefault(); sync();
@@ -658,6 +689,7 @@ function leadsView() {
     ${leads.length ? `<p class="muted" style="margin-top:30px">Data is stored on this iPad. Export the Excel regularly as a backup.
       <a href="#" id="bk">Save backup (JSON)</a> · <a href="#" id="rs">Restore backup</a></p><input id="rsFile" type="file" accept=".json,application/json" hidden>` : `<p class="muted"><a href="#" id="rs">Restore backup</a></p><input id="rsFile" type="file" accept=".json,application/json" hidden>`}`;
   view.querySelectorAll('[data-act]').forEach(b => b.addEventListener('click', () => leadAction(b.dataset.act, b.dataset.id)));
+  wireLogos(view);
   const mb = $('#mergeBtn'); if (mb) mb.onclick = () => { mergeMode = !mergeMode; mergeSel.clear(); leadsView(); };
   const mu = $('#mergeUndoBtn'); if (mu) mu.onclick = () => { leads = mergeUndo; mergeUndo = null; saveLeads(); toast('Grouping undone'); leadsView(); };
   const sug = mergeSuggestions(); view.querySelectorAll('[data-suggest]').forEach(b => b.onclick = () => mergeDialog(sug[+b.dataset.suggest].map(l => l.id)));
@@ -682,6 +714,7 @@ function leadRow(l) {
   const time = new Date(l.createdAt).toLocaleString('en-GB', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' });
   const ppl = peopleOf(l), cards = [l.card, ...ppl.map(p => p.card)].filter(Boolean);
   return `<div class="lead ${l.emailed ? 'is-sent' : ''} ${mergeMode ? 'selectable' : ''}">${mergeMode ? `<label class="msel"><input type="checkbox" data-msel="${l.id}" ${mergeSel.has(l.id) ? 'checked' : ''}><span></span></label>` : ''}<div class="who">
+      <a href="#contact-${l.id}" class="llogo" tabindex="-1" aria-hidden="true">${logoHtml(l)}</a>
       ${cards.length ? `<a href="#contact-${l.id}" class="lthumbs" aria-label="Open ${esc(l.name || 'contact')}">${cards.slice(0, 3).map(c => `<span class="lthumb"><img src="${c}" alt="Business card"></span>`).join('')}</a>` : ''}
       <div class="winfo">
       <a class="lname" href="#contact-${l.id}"><strong>${esc(l.name || '(no name)')}</strong></a> <span class="muted">· ${esc([l.title, l.company].filter(Boolean).join(', '))}</span>
@@ -712,7 +745,7 @@ function contactView(id) {
       ${l.card ? `<img class="ccard" src="${l.card}" alt="Business card" data-zoom>` : ''}
       <div class="cinfo">
         <span class="lvl ${l.level}">${esc(LEVELS[l.level]?.label || l.level)}</span>
-        <h1 style="margin:8px 0 2px">${esc(l.name || '(no name)')}</h1>
+        <div class="chead">${logoHtml(l, 'lg')}<div><h1 style="margin:0 0 2px">${esc(l.name || '(no name)')}</h1>${l.company ? `<div class="muted">${esc(l.company)}</div>` : ''}</div></div>
         ${row('Job title', esc(l.title))}
         ${row('Company', esc(l.company))}
         ${row('Email', l.email ? `<a href="mailto:${esc(l.email)}">${esc(l.email)}</a>` : '')}
@@ -725,6 +758,7 @@ function contactView(id) {
         ${row('Follow-up email', `${l.emailed ? '<span class="sent">✓ sent</span>' : 'Not sent yet'} <button type="button" class="btn small" data-act="togglesent" data-id="${l.id}" style="margin-left:10px">${l.emailed ? 'Mark as not sent' : 'Mark as sent'}</button>`)}
       </div>
     </div>`;
+  wireLogos(view);
   view.querySelectorAll('[data-act]').forEach(b => b.addEventListener('click', () => {
     if (b.dataset.act === 'del') confirmDlg(`Delete ${l.name || 'this lead'}?`, 'This cannot be undone.', () => { leads = leads.filter(x => x.id !== id); saveLeads(); toast('Lead deleted'); location.hash = '#leads'; });
     else leadAction(b.dataset.act, b.dataset.id);
@@ -942,17 +976,18 @@ $('#btnSettings').addEventListener('click', () => {
       <div class="field"><label class="lbl">Your role</label><input id="sRole" type="text" value="${esc(settings.role)}"></div>
       <div class="field"><label class="lbl">Your phone</label><input id="sPhone" type="tel" value="${esc(settings.phone)}"></div>
       <div class="field"><label class="lbl">BCC address (copy every follow-up to…)</label><input id="sBcc" type="email" value="${esc(settings.bcc)}" autocapitalize="none"></div>
+      <label class="chip" style="display:block"><input type="checkbox" id="sLogos" ${settings.logos === false ? '' : 'checked'}><span>Show company logos <small class="muted" style="font-weight:400">(looks up the icon of the e-mail domain online)</small></span></label>
     </div>
     <h3 style="margin-top:18px">OneDrive</h3>
     <p class="muted small" id="odInfo">${odEnabled() ? esc(odText || 'Not signed in') + `. Leads are saved automatically to “${esc(OD.folder || 'European Rotors 2026')}” as ${esc(odFileName())}.` : 'Automatic OneDrive saving is not configured in this version.'}</p>
     ${odEnabled() ? `<div class="row">${odAccount ? `<button class="btn small" value="odnow">Save now</button><button class="btn small" value="odout">Sign out</button>` : `<button class="btn small dark" value="odin">Sign in to OneDrive</button>`}</div>` : ''}
     <div class="row" style="justify-content:flex-end;margin-top:18px"><button class="btn" value="no">Close</button><button class="btn primary" value="yes">Save</button></div>`;
   d.onclick = e => {
-    const v = e.target.value; if (!v) return;
+    const v = e.target.tagName === 'BUTTON' ? e.target.value : ''; if (!v) return;
     if (v === 'odin') return odSignIn();
     if (v === 'odout') return odSignOut();
     if (v === 'odnow') { odDirty = true; odSync(); toast('Saving to OneDrive…'); return; }
-    if (v === 'yes') { settings = { device: $('#sDevice').value.trim(), name: $('#sName').value.trim(), role: $('#sRole').value.trim(), phone: $('#sPhone').value.trim(), bcc: $('#sBcc').value.trim() }; store.set('macori.settings', settings); toast('Settings saved'); odQueue(); }
+    if (v === 'yes') { settings = { device: $('#sDevice').value.trim(), name: $('#sName').value.trim(), role: $('#sRole').value.trim(), phone: $('#sPhone').value.trim(), bcc: $('#sBcc').value.trim(), logos: $('#sLogos').checked }; store.set('macori.settings', settings); toast('Settings saved'); odQueue(); }
     d.close();
   };
   d.showModal();
