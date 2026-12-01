@@ -1,6 +1,6 @@
-const V = 'macori-v31';
+const V = 'macori-v32';
 const FILES = 'macori-files';
-const CORE = ['./', 'index.html', 'styles.css', 'app.js', 'card.js', 'data.js', 'manifest.webmanifest',
+const CORE = ['./', 'index.html', 'styles.css', 'app.js', 'card.js', 'scanner.js', 'data.js', 'manifest.webmanifest',
   'vendor/xlsx.full.min.js', 'vendor/msal-browser.min.js', 'vendor/tesseract.min.js', 'vendor/worker.min.js',
   'vendor/core/tesseract-core-lstm.wasm.js', 'vendor/core/tesseract-core-simd-lstm.wasm.js', 'vendor/lang/eng.traineddata.gz',
   'img/logo-white-flame.png', 'img/flame.svg', 'img/logo-white.png', 'img/logo-gray-flame.png', 'img/icon-192.png', 'img/icon-512.png', 'img/apple-touch-icon.png',

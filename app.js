@@ -242,22 +242,49 @@ function zoomHandler(e) {
 
 /* ---------- lead form ---------- */
 let draft = null;
-function blankLead() { return { id: uid(), createdAt: new Date().toISOString(), name: '', company: '', title: '', email: '', phone: '', notes: '', products: [], level: 'interested', emailed: false, card: null }; }
+function blankLead() { return { id: uid(), createdAt: new Date().toISOString(), name: '', company: '', title: '', email: '', phone: '', notes: '', products: [], level: 'interested', emailed: false, card: null, people: [] }; }
+const blankPerson = () => ({ id: 'p' + uid(), name: '', title: '', email: '', phone: '', card: null });
+const peopleOf = l => (l.people || []).filter(Boolean);
+const allEmails = l => [...new Map([l.email, ...peopleOf(l).map(p => p.email)].map(e => (e || '').trim()).filter(Boolean).map(e => [e.toLowerCase(), e])).values()];
+const PFIELDS = ['name', 'title', 'email', 'phone'];
+const fid = (scope, f) => scope === 'main' ? f : `${scope}_${f}`;
 
 function leadForm(editId) {
   const editing = editId ? leads.find(l => l.id === editId) : null;
-  if (editing) draft = { ...editing, products: [...editing.products] };
+  if (editing) draft = { ...editing, products: [...editing.products], people: peopleOf(editing).map(p => ({ ...p })) };
   else if (!draft || leads.some(l => l.id === draft.id)) draft = blankLead();
+  if (!draft.people) draft.people = [];
   const pre = sessionStorage.getItem('macori.preselect');
   if (pre && !editing) { if (!draft.products.includes(pre)) draft.products.push(pre); sessionStorage.removeItem('macori.preselect'); }
+  renderLeadForm(editing);
+}
+function personBlock(p, i) {
+  return `<div class="person" data-pid="${p.id}">
+    <div class="phead"><strong>Person ${i + 2}</strong><span class="spacer"></span>
+      <button type="button" class="btn small dark" data-pscan="${p.id}">Scan card</button>
+      <button type="button" class="btn small danger" data-pdel="${p.id}">Remove</button></div>
+    <div class="scan small">
+      ${p.card ? `<img class="card-img" id="${p.id}_img" src="${p.card}" alt="Business card">` : ''}
+      <div class="msg"><div class="muted" id="${p.id}_msg">Scan their card, or type the details.</div><div class="bar" id="${p.id}_bar" hidden><i></i></div></div>
+      <input id="${p.id}_file" type="file" accept="image/*" capture="environment" hidden>
+    </div>
+    <div class="form pform">
+      <div class="field"><label class="lbl" for="${p.id}_name">Name</label><input id="${p.id}_name" type="text" value="${esc(p.name)}" autocapitalize="words"></div>
+      <div class="field"><label class="lbl" for="${p.id}_title">Job title</label><input id="${p.id}_title" type="text" value="${esc(p.title)}" autocapitalize="words"></div>
+      <div class="field"><label class="lbl" for="${p.id}_email">Email</label><input id="${p.id}_email" type="email" value="${esc(p.email)}" autocapitalize="none" inputmode="email"></div>
+      <div class="field"><label class="lbl" for="${p.id}_phone">Phone (optional)</label><input id="${p.id}_phone" type="tel" value="${esc(p.phone)}"></div>
+    </div></div>`;
+}
+function renderLeadForm(editing, focusPid) {
   const d = draft;
   view.innerHTML = `
     <h1>${editing ? 'Edit lead' : 'New lead'}</h1>
     <div class="scan">
-      ${d.card ? `<img class="card-img" src="${d.card}" alt="Business card">` : ''}
-      <div class="msg"><strong>Scan business card</strong><div class="muted" id="scanMsg">Take a photo of the card – flat, in good light, with the card filling the frame – and the fields fill in automatically. Please check them.</div>
+      ${d.card ? `<img class="card-img" id="main_img" src="${d.card}" alt="Business card">` : ''}
+      <div class="msg"><strong>Scan business card</strong><div class="muted" id="scanMsg">Point the camera at the card: it is detected and captured automatically – or tap the shutter. Then check the fields.</div>
         <div class="bar" id="scanBar" hidden><i></i></div></div>
-      <label class="btn dark" for="cardFile">Take photo</label>
+      <button type="button" class="btn dark" id="scanBtn">Scan card</button>
+      <label class="btn" for="cardFile">Use a photo</label>
       <input id="cardFile" type="file" accept="image/*" capture="environment" hidden>
     </div>
     <form id="f" class="form" autocomplete="off">
@@ -266,6 +293,10 @@ function leadForm(editId) {
       <div class="field"><label class="lbl" for="title">Job title</label><input id="title" type="text" value="${esc(d.title)}" autocapitalize="words"></div>
       <div class="field"><label class="lbl" for="email">Email</label><input id="email" type="email" value="${esc(d.email)}" autocapitalize="none" inputmode="email"></div>
       <div class="field"><label class="lbl" for="phone">Phone (optional)</label><input id="phone" type="tel" value="${esc(d.phone)}"></div>
+      <div class="field full" id="peopleWrap">
+        ${d.people.length ? `<label class="lbl">Other people from the same company (same lead)</label><div id="people">${d.people.map(personBlock).join('')}</div>` : ''}
+        <div><button type="button" class="btn small" id="addPerson">+ Add another person</button></div>
+      </div>
       <div class="field full"><label class="lbl">Products of interest</label>
         <div class="chips">${D.products.map(p => `<label class="chip"><input type="checkbox" name="prod" value="${p.id}" ${d.products.includes(p.id) ? 'checked' : ''}><span>${esc(p.name)}</span></label>`).join('')}</div></div>
       <div class="field full"><label class="lbl" for="notes">What are they interested in?</label><textarea id="notes" placeholder="Short description of their need, aircraft type, timeline…">${esc(d.notes)}</textarea></div>
@@ -282,20 +313,30 @@ function leadForm(editId) {
     d.email = $('#email').value.trim(); d.phone = $('#phone').value.trim(); d.notes = $('#notes').value.trim();
     d.products = [...view.querySelectorAll('input[name=prod]:checked')].map(i => i.value);
     d.level = (view.querySelector('input[name=level]:checked') || {}).value || 'interested';
+    d.people.forEach(p => PFIELDS.forEach(f => { const el = $('#' + fid(p.id, f)); if (el) p[f] = el.value.trim(); }));
   };
   $('#f').addEventListener('input', sync);
   $('#f').addEventListener('change', sync);
   $('#cancel').addEventListener('click', () => { draft = null; location.hash = editing ? '#leads' : '#lead'; if (!editing) route(); });
   $('#f').addEventListener('submit', e => {
     e.preventDefault(); sync();
-    if (!d.name && !d.email && !d.company) return toast('Add at least a name, company or email');
-    if (d.email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(d.email)) return toast('The email address does not look valid');
+    d.people = d.people.filter(p => p.name || p.email || p.phone || p.title || p.card);
+    if (!d.name && !d.email && !d.company && !d.people.length) return toast('Add at least a name, company or email');
+    const bad = [d.email, ...d.people.map(p => p.email)].find(x => x && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(x));
+    if (bad) return toast(`The email address “${bad}” does not look valid`);
     const i = leads.findIndex(l => l.id === d.id);
     if (i >= 0) leads[i] = d; else leads.unshift(d);
     saveLeads(); draft = null;
     toast(editing ? 'Lead updated' : 'Lead saved'); location.hash = '#leads';
   });
-  $('#cardFile').addEventListener('change', e => e.target.files[0] && scanCard(e.target.files[0], sync));
+  // card scanning: live camera (auto-capture) or a photo, for the main contact and for every extra person
+  $('#scanBtn').addEventListener('click', () => startScan('main', sync));
+  $('#cardFile').addEventListener('change', e => e.target.files[0] && scanCard(e.target.files[0], sync, 'main'));
+  $('#addPerson').addEventListener('click', () => { sync(); const p = blankPerson(); d.people.push(p); renderLeadForm(editing, p.id); });
+  view.querySelectorAll('[data-pdel]').forEach(b => b.addEventListener('click', () => { sync(); d.people = d.people.filter(p => p.id !== b.dataset.pdel); renderLeadForm(editing); }));
+  view.querySelectorAll('[data-pscan]').forEach(b => b.addEventListener('click', () => startScan(b.dataset.pscan, sync)));
+  d.people.forEach(p => { const fi = $('#' + p.id + '_file'); if (fi) fi.addEventListener('change', e => e.target.files[0] && scanCard(e.target.files[0], sync, p.id)); });
+  if (focusPid) { const el = $('#' + focusPid + '_name'); if (el) { el.scrollIntoView({ block: 'center' }); el.focus({ preventScroll: true }); } }
 }
 
 /* ---------- business-card OCR ---------- */
@@ -489,29 +530,41 @@ async function readCard(im, onProgress) {
   if (dev) window.__cardPasses = { passes, w: A.width, h: A.height, angle: prep.angle, box: prep.box };
   return f;
 }
-async function scanCard(file, sync) {
-  const msg = $('#scanMsg'), bar = $('#scanBar'), fill = bar.firstElementChild;
+function startScan(scope, sync) {
+  const photo = () => { const fi = $(scope === 'main' ? '#cardFile' : '#' + scope + '_file'); if (fi) fi.click(); };
+  if (!window.CardScanner || !CardScanner.supported()) return photo();
+  CardScanner.open({ onCapture: cv => scanImage(cv, sync, scope), onPhoto: photo, toast });
+}
+async function scanCard(file, sync, scope) {
+  let im; try { im = await loadImage(file); } catch { const m = $(scope === 'main' || !scope ? '#scanMsg' : '#' + scope + '_msg'); if (m) m.textContent = 'Could not open the photo. Please type the details.'; return; }
+  return scanImage(im, sync, scope || 'main');
+}
+async function scanImage(im, sync, scope) {
+  scope = scope || 'main';
+  const person = scope === 'main' ? null : draft.people.find(p => p.id === scope);
+  const msg = $(scope === 'main' ? '#scanMsg' : '#' + scope + '_msg'), bar = $(scope === 'main' ? '#scanBar' : '#' + scope + '_bar');
+  if (!msg || !bar || (scope !== 'main' && !person)) return;
+  const fill = bar.firstElementChild;
+  const setCard = url => {
+    if (person) person.card = url; else draft.card = url;
+    const holder = scope === 'main' ? $('.scan') : msg.closest('.scan'), imgEl = $('#' + (scope === 'main' ? 'main' : scope) + '_img');
+    if (imgEl) imgEl.src = url; else holder.insertAdjacentHTML('afterbegin', `<img class="card-img" id="${scope === 'main' ? 'main' : scope}_img" src="${url}" alt="Business card">`);
+  };
   if (window.MACORI_CONFIG && window.MACORI_CONFIG.ocr === false) {
-    try {
-      draft.card = render(await loadImage(file), 640, false).toDataURL('image/jpeg', .72);
-      const img = view.querySelector('.card-img');
-      if (img) img.src = draft.card; else $('.scan').insertAdjacentHTML('afterbegin', `<img class="card-img" src="${draft.card}" alt="Business card">`);
-      msg.textContent = 'Photo saved with the lead. Automatic reading of the card text is not available in this preview – type the details below.';
-    } catch { msg.textContent = 'Could not open the photo. Please type the details.'; }
+    try { setCard(render(im, 640, false).toDataURL('image/jpeg', .72)); msg.textContent = 'Photo saved with the lead. Automatic reading of the card text is not available in this preview – type the details below.'; }
+    catch { msg.textContent = 'Could not open the photo. Please type the details.'; }
     return;
   }
   bar.hidden = false; fill.style.width = '3%'; msg.textContent = 'Reading card… (first scan takes a few seconds)';
   try {
-    const im = await loadImage(file);
-    draft.card = render(im, 640, false).toDataURL('image/jpeg', .72);
+    setCard(render(im, 640, false).toDataURL('image/jpeg', .72));
     const f = await readCard(im, p => fill.style.width = Math.round(5 + p * 95) + '%');
-    const set = (id, v) => { if (v && !$('#' + id).value) $('#' + id).value = v; };
-    CARD_FIELDS.forEach(k => set(k, f[k]));
+    const set = (field, v) => { const el = $('#' + fid(scope, field)); if (v && el && !el.value) el.value = v; };
+    CARD_FIELDS.forEach(k => { if (scope === 'main' || k !== 'company') set(k, f[k]); });
+    if (scope !== 'main' && f.company && !$('#company').value) $('#company').value = f.company;   // company is shared by the whole lead
     sync();
     const n = CARD_FIELDS.filter(k => f[k]).length;
     msg.textContent = n ? `Done – ${n} of 5 fields detected. Please check them.` : 'Could not read the card clearly. Try again with better light, or type the details.';
-    const img = view.querySelector('.card-img');
-    if (img) img.src = draft.card; else $('.scan').insertAdjacentHTML('afterbegin', `<img class="card-img" src="${draft.card}" alt="Business card">`);
   } catch (err) {
     console.error(err); msg.textContent = 'Card reading failed – please type the details manually.';
   }
@@ -519,11 +572,12 @@ async function scanCard(file, sync) {
 }
 
 /* ---------- leads list ---------- */
-let leadFilter = { status: 'all', product: 'all' };
+let leadFilter = { status: 'all', product: 'all', level: 'all' };
 function leadsView() {
   const f = leadFilter;
-  const filtered = leads.filter(l => (f.status === 'all' || (f.status === 'sent') === !!l.emailed) && (f.product === 'all' || l.products.includes(f.product)));
-  const by = k => filtered.filter(l => l.level === k);
+  const base = leads.filter(l => (f.status === 'all' || (f.status === 'sent') === !!l.emailed) && (f.product === 'all' || l.products.includes(f.product)));
+  const filtered = base.filter(l => f.level === 'all' || l.level === f.level);
+  const by = k => filtered.filter(l => l.level === k), cnt = k => base.filter(l => l.level === k).length;
   const nSent = leads.filter(l => l.emailed).length;
   const chip = (attr, val, label, on) => `<button type="button" class="fpill ${on ? 'on' : ''}" data-${attr}="${val}">${label}</button>`;
   const filters = leads.length ? `<div class="filters">
@@ -539,10 +593,10 @@ function leadsView() {
       <button class="btn" id="xlDl" ${leads.length ? '' : 'disabled'}>Download .xlsx</button>
       <a class="btn primary" href="#lead">+ New lead</a></div>
     <div class="stats">
-      <div class="stat"><b>${leads.length}</b>Total</div>
-      <div class="stat hot"><b>${by('hot').length}</b>Hot</div>
-      <div class="stat"><b>${by('interested').length}</b>Interested</div>
-      <div class="stat"><b>${by('curious').length}</b>Curious</div>
+      <button type="button" class="stat ${f.level === 'all' ? 'on' : ''}" data-flevel="all"><b>${base.length}</b>Total</button>
+      <button type="button" class="stat hot ${f.level === 'hot' ? 'on' : ''}" data-flevel="hot"><b>${cnt('hot')}</b>Hot</button>
+      <button type="button" class="stat ${f.level === 'interested' ? 'on' : ''}" data-flevel="interested"><b>${cnt('interested')}</b>Interested</button>
+      <button type="button" class="stat ${f.level === 'curious' ? 'on' : ''}" data-flevel="curious"><b>${cnt('curious')}</b>Curious</button>
     </div>
     ${filters}
     ${leads.length && !filtered.length ? `<div class="empty">No leads match this filter.</div>` : ''}
@@ -553,6 +607,7 @@ function leadsView() {
     ${leads.length ? `<p class="muted" style="margin-top:30px">Data is stored on this iPad. Export the Excel regularly as a backup.
       <a href="#" id="bk">Save backup (JSON)</a> · <a href="#" id="rs">Restore backup</a></p><input id="rsFile" type="file" accept=".json,application/json" hidden>` : `<p class="muted"><a href="#" id="rs">Restore backup</a></p><input id="rsFile" type="file" accept=".json,application/json" hidden>`}`;
   view.querySelectorAll('[data-act]').forEach(b => b.addEventListener('click', () => leadAction(b.dataset.act, b.dataset.id)));
+  view.querySelectorAll('[data-flevel]').forEach(b => b.addEventListener('click', () => { leadFilter.level = (leadFilter.level === b.dataset.flevel ? 'all' : b.dataset.flevel); leadsView(); }));
   view.querySelectorAll('[data-fstatus]').forEach(b => b.addEventListener('click', () => { leadFilter.status = b.dataset.fstatus; leadsView(); }));
   view.querySelectorAll('[data-fprod]').forEach(b => b.addEventListener('click', () => { leadFilter.product = b.dataset.fprod; leadsView(); }));
   if ($('#odNow')) $('#odNow').onclick = () => { odDirty = true; odSync(); toast('Saving to OneDrive…'); };
@@ -566,17 +621,19 @@ function leadsView() {
 }
 function leadRow(l) {
   const time = new Date(l.createdAt).toLocaleString('en-GB', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' });
+  const ppl = peopleOf(l), cards = [l.card, ...ppl.map(p => p.card)].filter(Boolean);
   return `<div class="lead ${l.emailed ? 'is-sent' : ''}"><div class="who">
-      ${l.card ? `<a href="#contact-${l.id}" class="lthumb" aria-label="Open ${esc(l.name || 'contact')}"><img src="${l.card}" alt="Business card"></a>` : ''}
+      ${cards.length ? `<a href="#contact-${l.id}" class="lthumbs" aria-label="Open ${esc(l.name || 'contact')}">${cards.slice(0, 3).map(c => `<span class="lthumb"><img src="${c}" alt="Business card"></span>`).join('')}</a>` : ''}
       <div class="winfo">
       <a class="lname" href="#contact-${l.id}"><strong>${esc(l.name || '(no name)')}</strong></a> <span class="muted">· ${esc([l.title, l.company].filter(Boolean).join(', '))}</span>
       <div class="meta">${esc(l.email)}${l.phone ? ' · ' + esc(l.phone) : ''} · ${time} ${l.emailed ? '· <span class="sent">✓ follow-up sent</span>' : ''}</div>
+      ${ppl.map(p => `<div class="meta also"><a class="lname" href="#contact-${l.id}"><strong>${esc(p.name || '(no name)')}</strong></a>${p.title ? ' · ' + esc(p.title) : ''}${p.email ? ' · ' + esc(p.email) : ''}${p.phone ? ' · ' + esc(p.phone) : ''}</div>`).join('')}
       ${l.notes ? `<div class="meta" style="color:var(--text)">${esc(l.notes)}</div>` : ''}
       <div class="tags">${l.products.map(id => `<span class="tag">${esc(prod(id)?.name || id)}</span>`).join('')}</div>
       </div>
     </div>
     <div class="row">
-      <button class="btn primary small" data-act="mail" data-id="${l.id}" ${l.email ? '' : 'disabled'}>Prepare email</button>
+      <button class="btn primary small" data-act="mail" data-id="${l.id}" ${allEmails(l).length ? '' : 'disabled'}>Prepare email${ppl.length ? ' (all)' : ''}</button>
       <button class="btn small" data-act="edit" data-id="${l.id}">Edit</button>
       <button class="btn small danger" data-act="del" data-id="${l.id}">Delete</button>
     </div></div>`;
@@ -588,7 +645,7 @@ function contactView(id) {
   const row = (label, html) => html ? `<div class="crow"><div class="lbl">${label}</div><div>${html}</div></div>` : '';
   view.innerHTML = `
     <div class="row"><a class="btn" href="#leads">← Leads</a><span class="spacer"></span>
-      <button class="btn primary" data-act="mail" data-id="${l.id}" ${l.email ? '' : 'disabled'}>Prepare email</button>
+      <button class="btn primary" data-act="mail" data-id="${l.id}" ${allEmails(l).length ? '' : 'disabled'}>Prepare email${peopleOf(l).length ? ' (all)' : ''}</button>
       <button class="btn" data-act="edit" data-id="${l.id}">Edit</button>
       <button class="btn danger" data-act="del" data-id="${l.id}">Delete</button></div>
     <div class="contact">
@@ -600,6 +657,8 @@ function contactView(id) {
         ${row('Company', esc(l.company))}
         ${row('Email', l.email ? `<a href="mailto:${esc(l.email)}">${esc(l.email)}</a>` : '')}
         ${row('Phone', l.phone ? `<a href="tel:${esc(l.phone.replace(/[^\d+]/g, ''))}">${esc(l.phone)}</a>` : '')}
+        ${peopleOf(l).map(p => `<div class="cperson">${p.card ? `<img class="ccard" src="${p.card}" alt="Business card" data-zoom>` : ''}<div class="cpinfo"><h3>${esc(p.name || '(no name)')}</h3>
+          ${row('Job title', esc(p.title))}${row('Email', p.email ? `<a href="mailto:${esc(p.email)}">${esc(p.email)}</a>` : '')}${row('Phone', p.phone ? `<a href="tel:${esc(p.phone.replace(/[^\d+]/g, ''))}">${esc(p.phone)}</a>` : '')}</div></div>`).join('')}
         ${row('Interested in', l.products.length ? `<div class="tags" style="margin:0">${l.products.map(pid => `<span class="tag">${esc(prod(pid)?.name || pid)}</span>`).join('')}</div>` : '')}
         ${row('Notes', l.notes ? `<span style="white-space:pre-wrap">${esc(l.notes)}</span>` : '')}
         ${row('Registered', esc(when))}
@@ -621,8 +680,10 @@ function leadAction(act, id) {
 }
 
 /* ---------- follow-up email ---------- */
+function joinNames(a) { return a.length > 1 ? a.slice(0, -1).join(', ') + ' and ' + a[a.length - 1] : a[0] || ''; }
 function buildEmail(l) {
-  const first = (l.name || '').split(' ')[0] || 'there';
+  const ppl = [{ name: l.name }, ...peopleOf(l)], firsts = ppl.map(p => (p.name || '').trim().split(/\s+/)[0]).filter(Boolean);
+  const first = joinNames(firsts) || 'there', both = ppl.length > 1 ? (ppl.length === 2 ? 'both ' : 'all ') : '';
   const names = l.products.map(id => prod(id)?.name).filter(Boolean);
   const plist = names.length > 1 ? names.slice(0, -1).join(', ') + ' and ' + names.slice(-1) : names[0] || 'our products';
   const sheets = l.products.map(id => prod(id)).filter(p => p && p.url).map(p => `• ${p.name}: ${p.url}`);
@@ -632,25 +693,25 @@ function buildEmail(l) {
   let subject, body;
   if (l.level === 'hot') {
     subject = `Macori – next steps on ${plist}`;
-    body = `Dear ${first},\n\nThank you for visiting us at ${ev}. It was great to talk about ${plist}.\n${topic}\nAs discussed, I would like to move forward and prepare a proposal for you. Could you confirm the quantities, aircraft type and timeline you have in mind? I can also arrange a call this week to finalise the details.\n\nI'll follow up with the documentation and a quotation as soon as I have your confirmation.\n\n${sign}`;
+    body = `Dear ${first},\n\nThank you ${both}for visiting us at ${ev}. It was great to talk about ${plist}.\n${topic}\nAs discussed, I would like to move forward and prepare a proposal for you. Could you confirm the quantities, aircraft type and timeline you have in mind? I can also arrange a call this week to finalise the details.\n\nI'll follow up with the documentation and a quotation as soon as I have your confirmation.\n\n${sign}`;
   } else if (l.level === 'interested') {
     subject = `Macori – information on ${plist}`;
-    body = `Dear ${first},\n\nThank you for visiting us at ${ev}. It was a pleasure to present ${plist}.\n${topic}\n${sheets.length ? 'You can find the technical information, photos and videos here:\n' + sheets.join('\n') + '\n\n' : ''}If you have any questions, or would like to go through the details together, I'm happy to set up a short call or a demonstration at a time that suits you.\n\n${sign}`;
+    body = `Dear ${first},\n\nThank you ${both}for visiting us at ${ev}. It was a pleasure to present ${plist}.\n${topic}\n${sheets.length ? 'You can find the technical information, photos and videos here:\n' + sheets.join('\n') + '\n\n' : ''}If you have any questions, or would like to go through the details together, I'm happy to set up a short call or a demonstration at a time that suits you.\n\n${sign}`;
   } else {
     subject = `Thank you for visiting Macori at ${ev}`;
-    body = `Dear ${first},\n\nThank you for stopping by our stand at ${ev}. We enjoyed meeting you.\n${topic}\nYou can find more information about ${plist} on our website: ${D.website}\n\nIf you ever need anything, just reply to this email.\n\n${sign}`;
+    body = `Dear ${first},\n\nThank you ${both}for stopping by our stand at ${ev}. We enjoyed meeting you${ppl.length > 1 ? ' ' + both.trim() : ''}.\n${topic}\nYou can find more information about ${plist} on our website: ${D.website}\n\nIf you ever need anything, just reply to this email.\n\n${sign}`;
   }
-  return { to: l.email, subject, body, bcc: settings.bcc };
+  return { to: allEmails(l).join(', '), subject, body, bcc: settings.bcc };
 }
 function mailtoUrl(m) {
   const q = [`subject=${encodeURIComponent(m.subject)}`, `body=${encodeURIComponent(m.body)}`];
   if (m.bcc) q.push(`bcc=${encodeURIComponent(m.bcc)}`);
-  return `mailto:${encodeURIComponent(m.to)}?${q.join('&')}`;
+  return `mailto:${m.to.split(/[,;]\s*/).filter(Boolean).map(encodeURIComponent).join(',')}?${q.join('&')}`;
 }
 function emailDialog(l) {
   const m = buildEmail(l), d = $('#dlg');
   d.innerHTML = `<h2>Follow-up email</h2>
-    <div class="field"><label class="lbl">To</label><input id="mTo" type="email" value="${esc(m.to)}"></div>
+    <div class="field"><label class="lbl">To${peopleOf(l).length ? ' (everyone on this lead)' : ''}</label><input id="mTo" type="text" inputmode="email" autocapitalize="none" value="${esc(m.to)}"></div>
     <div class="field" style="margin-top:10px"><label class="lbl">Subject</label><input id="mSub" type="text" value="${esc(m.subject)}"></div>
     <div class="field" style="margin-top:10px"><label class="lbl">Message (edit if you like)</label><textarea id="mBody" style="min-height:260px">${esc(m.body)}</textarea></div>
     <div class="row" style="justify-content:flex-end;margin-top:16px"><button class="btn" value="close">Close</button><button class="btn" value="copy">Copy text</button><button class="btn primary" value="open">Open in Mail</button></div>`;
@@ -674,21 +735,24 @@ function emailDialog(l) {
 /* ---------- Excel ---------- */
 function workbook() {
   const wb = XLSX.utils.book_new();
+  const maxExtra = Math.max(0, ...leads.map(l => peopleOf(l).length));
   const rows = list => list.map(l => {
     const r = {
       'Date': new Date(l.createdAt).toLocaleString('en-GB'),
       'Lead level': LEVELS[l.level]?.label || l.level,
-      'Name': l.name, 'Company': l.company, 'Job title': l.title, 'Email': l.email, 'Phone': l.phone,
+      'Name': l.name, 'Company': l.company, 'Job title': l.title, 'Email': l.email, 'Phone': l.phone };
+    for (let k = 0; k < maxExtra; k++) { const p = peopleOf(l)[k] || {}; r[`Contact ${k + 2} – Name`] = p.name || ''; r[`Contact ${k + 2} – Job title`] = p.title || ''; r[`Contact ${k + 2} – Email`] = p.email || ''; r[`Contact ${k + 2} – Phone`] = p.phone || ''; }
+    Object.assign(r, {
       'Interest / notes': l.notes,
       'Products': l.products.map(id => prod(id)?.name || id).join(', ')
-    };
+    });
     D.products.forEach(p => r[p.name] = l.products.includes(p.id) ? 'X' : '');
     r['Follow-up sent'] = l.emailed ? 'Yes' : 'No';
     return r;
   });
   const add = (name, list) => {
     const ws = XLSX.utils.json_to_sheet(rows(list));
-    ws['!cols'] = [18, 24, 22, 24, 22, 30, 16, 40, 30, ...D.products.map(() => 11), 14].map(w => ({ wch: w }));
+    ws['!cols'] = [18, 24, 22, 24, 22, 30, 16, ...Array.from({ length: maxExtra }, () => [22, 22, 30, 16]).flat(), 40, 30, ...D.products.map(() => 11), 14].map(w => ({ wch: w }));
     ws['!autofilter'] = { ref: ws['!ref'] };
     XLSX.utils.book_append_sheet(wb, ws, name);
   };

@@ -8,7 +8,9 @@ Installable web app (PWA) for an iPad at the Macori stand. English UI. Static fi
 - Catalogue (31 PDF pages as images in `img/catalogue/`, PDF in `files/`) opens from the bottom of the Products screen; datasheets and the catalogue can be sent with "Send / AirDrop" (Web Share API; PDFs in `files/`, cached by the service worker in the separate `macori-files` cache).
 - Lead capture form: name, company, job title, email, phone, free-text interest, product checkboxes, lead level (hot / interested / curious).
 - Business-card photo -> OCR (tesseract.js, bundled in `vendor/`) fills the form fields: `app.js` finds/straightens the card and runs adaptive OCR passes, `card.js` classifies the lines (multilingual patterns + layout). Benchmark in `tools/card-bench/`.
-- Leads list grouped by level, editable. Follow-up email draft per lead (mailto, editable dialog with Copy).
+- Live card scanner (`scanner.js`): camera preview, 4 corners detected on screen, auto-capture when steady, perspective-corrected card image (like the iPhone Notes scanner); shutter button and "Use a photo" as fallbacks.
+- A lead can have several people (extra `people[]` with name/title/email/phone/card; same company): list, contact page, follow-up email to everyone, extra "Contact N" columns in the Excel.
+- Leads list grouped by level, editable. The Total/Hot/Interested/Curious boxes are filters. Follow-up email draft per lead (mailto, editable dialog with Copy).
 - Excel export (`xlsx`, SheetJS bundled): sheets "All leads", "Hot", "Interested", "Curious".
 - OneDrive auto-save (Microsoft Graph + MSAL, `vendor/msal-browser.min.js`): uploads the workbook to
   `OneDrive/European Rotors 2026/Macori-leads-European-Rotors-2026.xlsx` after every change. Needs
@@ -21,6 +23,7 @@ Installable web app (PWA) for an iPad at the Macori stand. English UI. Static fi
 
 ## Files
 - `card.js` – business-card OCR lines -> fields (pure, also runs in Node for tests).
+- `scanner.js` – live camera card scanner (`CardScanner.open/detectQuad/warp`). Test with Chromium flags `--use-fake-device-for-media-stream --use-file-for-fake-video-capture=card.y4m`.
 - `index.html`, `styles.css`, `app.js` (all logic, hash routing: `#home`, `#products`, `#product-<id>`, `#lead`, `#lead-<id>`, `#leads`)
 - `data.js` – all product content (`window.MACORI`) plus event name, contact data, OneDrive config. Edit content here.
 - `img/` logos and icons; `img/products/<id>/NN.jpg` photos; `img/docs/datasheet-*.jpg` datasheets shown in an in-app viewer (no PDF redirect).
