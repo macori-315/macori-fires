@@ -331,7 +331,7 @@ body.is-home main{max-width:none;padding:0}
 }
 
 /* home: Macori flame instead of the grey circle (cropped by the screen edge) */
-.home::after{content:"";position:absolute;left:-7vw;bottom:-16vh;height:76vh;aspect-ratio:1225/1480;background:url(img/flame.png) center/contain no-repeat;opacity:.15;border-radius:0;transform:rotate(-8deg);transform-origin:center}
+.home::after{content:"";position:absolute;left:-7vw;bottom:-16vh;height:76vh;aspect-ratio:1225/1480;background:url(img/flame.svg) center/contain no-repeat;opacity:.15;border-radius:0;transform:rotate(-8deg);transform-origin:center}
 @media (max-width:640px){.home::after{left:-22vw;bottom:-6vh;height:58vh}}
 
 /* product page: gallery left (sticky), info + tabs right */

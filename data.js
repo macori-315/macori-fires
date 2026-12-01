@@ -550,15 +550,54 @@ window.MACORI = {
    "name": "Sling Connector",
    "category": "Aerial",
    "url": "",
-   "tagline": "",
-   "lead": "",
+   "tagline": "Rigid connection for LEOSLING longlines",
+   "lead": "An accessory specifically designed to rigidly connect two or more LEOSLING longlines, preventing the articulation effect of conventional systems.",
    "description": [],
    "videos": [],
-   "images": [],
+   "images": [
+    "img/products/sling/00.jpg",
+    "img/products/sling/01.jpg",
+    "img/products/sling/02.jpg",
+    "img/products/sling/03.jpg",
+    "img/products/sling/04.jpg",
+    "img/products/sling/05.jpg",
+    "img/products/sling/06.jpg",
+    "img/products/sling/07.jpg",
+    "img/products/sling/08.jpg",
+    "img/products/sling/09.jpg",
+    "img/products/sling/10.jpg"
+   ],
    "datasheets": [
     {
      "title": "Datasheet Connector SM-Series",
      "image": "img/docs/datasheet-sling-connector.jpg"
+    }
+   ],
+   "highlight": "2,000 kg working load limit",
+   "features": [
+    {
+     "title": "Rigid, non-articulated connection",
+     "text": "Rigidly connects two or more LEOSLING longlines, preventing the articulation effect caused by other conventional systems."
+    },
+    {
+     "title": "Stable load in flight",
+     "text": "The connection point does not act as a moving axis during flight, eliminating unwanted movements and helping maintain load stability."
+    },
+    {
+     "title": "Predictable, precise handling",
+     "text": "The pilot can better harness the natural inertia of the longline, achieving more predictable load behaviour and greater efficiency in aerial transport manoeuvres."
+    },
+    {
+     "title": "Safer, smoother operations",
+     "text": "The result is safer, more precise and smoother operations, especially under demanding conditions."
+    },
+    {
+     "title": "Made for LEOSLING longlines",
+     "text": "Developed exclusively for use with LEOSLING longlines, ensuring full compatibility and maximum performance of the system."
+    },
+    {
+     "title": "Compact and strong",
+     "text": "SM-Series: 74 × 100 × 80 mm, with a working load limit of 2,000 kg / 4,410 lbs."
     }
    ]
   }
