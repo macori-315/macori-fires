@@ -85,6 +85,10 @@ function products() {
       </div>
       ${p.images[0] ? `<div class="pbar-img"><img src="${esc(p.images[0])}" alt="${esc(p.name)}"></div>` : ''}
       <span class="pbar-go" aria-hidden="true">›</span></a>`).join('')}
+    ${D.catalogue ? `<button type="button" class="pbar cat" data-catalogue="1">
+      <div class="pbar-text"><h2>${esc(D.catalogue.title)}</h2><p class="pbar-tag">The complete MACORI product range</p><p class="pbar-hl">${D.catalogue.pages} pages · view here or send by AirDrop</p></div>
+      <div class="pbar-img"><img src="${esc(D.catalogue.cover)}" alt="${esc(D.catalogue.title)}"></div>
+      <span class="pbar-go" aria-hidden="true">›</span></button>` : ''}
   </div>`;
 }
 
@@ -108,7 +112,7 @@ function productDetail(id) {
     p.accessories?.length ? `<div class="subsec"><h3>Accessories</h3>${tiles(p.accessories)}</div>` : ''].join('');
   if (opts.trim()) tabs.push({ k: 'options', label: p.variants?.length ? 'Models' : 'Models & options', html: opts });
   if (p.applications?.length) tabs.push({ k: 'apps', label: 'Applications', html: tiles(p.applications) });
-  if (p.datasheets?.length) tabs.push({ k: 'docs', label: 'Datasheets', html: `<div class="docs">${p.datasheets.map(d => `<button type="button" class="dscard" data-doc="${esc(d.image)}" data-title="${esc(d.title)}"><img src="${esc(d.image)}" alt="" loading="lazy"><span>${esc(d.title)}</span></button>`).join('')}</div>` });
+  if (p.datasheets?.length) tabs.push({ k: 'docs', label: 'Datasheets', html: `<div class="docs">${p.datasheets.map(d => `<button type="button" class="dscard" data-doc="${esc(d.image)}" data-title="${esc(d.title)}" data-pdf="${esc(d.pdf || '')}"><img src="${esc(d.image)}" alt="" loading="lazy"><span>${esc(d.title)}</span></button>`).join('')}</div>` });
   const empty = !media.length && !tabs.length;
   view.innerHTML = `
     <div class="pager">${D.products.map(x => `<a class="pill ${x.id === id ? 'on' : ''}" href="#product-${x.id}">${esc(x.name)}</a>`).join('')}</div>
@@ -158,15 +162,43 @@ function mediaHtml(m, name) {
     <button type="button" class="vplay" data-play="${esc(v.id)}" data-title="${esc(v.title || '')}" aria-label="Play video"><span>▶</span></button>
     <div class="vcap">${esc(v.title || 'Video')} · needs internet</div></div>`;
 }
-function openDoc(src, title) {
+/* ---------- send files (AirDrop / share sheet) ---------- */
+const fileReady = {}, filePromise = {};
+function prepFile(url, name) {
+  if (!url) return null;
+  if (!filePromise[url]) {
+    filePromise[url] = fetch(url).then(r => { if (!r.ok) throw new Error(r.status); return r.blob(); })
+      .then(b => (fileReady[url] = new File([b], name, { type: 'application/pdf' })))
+      .catch(e => { delete filePromise[url]; throw e; });
+  }
+  return filePromise[url];
+}
+const pdfName = (url, title) => (url || '').split('/').pop() || ((title || 'MACORI').replace(/[^\w\- ]+/g, '').replace(/\s+/g, '-') + '.pdf');
+async function sendFile(url, title) {
+  if (!url) return toast('No PDF available for this document');
+  const name = pdfName(url, title);
+  const go = async file => {
+    if (navigator.canShare && navigator.canShare({ files: [file] })) {
+      try { await navigator.share({ files: [file], title: title || name }); }
+      catch (e) { if (e.name === 'AbortError') return; if (e.name === 'NotAllowedError') return toast('File is ready – tap again to send'); throw e; }
+    } else { download(file, name); toast('Sharing is not available here – PDF downloaded'); }
+  };
+  try {
+    if (fileReady[url]) return go(fileReady[url]);   // already fetched: share inside the tap, as iOS requires
+    toast('Preparing file…'); go(await prepFile(url, name));
+  } catch (e) { console.warn(e); toast('Could not prepare the file – check the connection'); }
+}
+function openDoc(src, title, pdf) {
   const d = $('#dlg'); d.className = 'docviewer'; let z = 1;
+  if (pdf) prepFile(pdf, pdfName(pdf, title)).catch(() => {});
   d.innerHTML = `<div class="dvbar"><strong>${esc(title)}</strong><span class="spacer"></span>
-    <button class="btn small" value="out" aria-label="Zoom out">−</button><button class="btn small" value="in" aria-label="Zoom in">+</button><button class="btn small primary" value="close">Close</button></div>
+    <button class="btn small" value="out" aria-label="Zoom out">−</button><button class="btn small" value="in" aria-label="Zoom in">+</button>${pdf ? `<button class="btn small" value="send">Send / AirDrop</button>` : ''}<button class="btn small primary" value="close">Close</button></div>
     <div class="dvscroll"><img src="${esc(src)}" alt="${esc(title)}"></div>`;
   const img = d.querySelector('img');
   d.onclick = e => {
     const v = e.target.value;
     if (e.target === d || v === 'close') return d.close();
+    if (v === 'send') return sendFile(pdf, title);
     if (v === 'in') z = Math.min(3, z + .5); else if (v === 'out') z = Math.max(1, z - .5); else return;
     const sc = d.querySelector('.dvscroll'), cx = (sc.scrollLeft + sc.clientWidth / 2) / sc.scrollWidth, cy = (sc.scrollTop + sc.clientHeight / 2) / sc.scrollHeight;
     img.style.width = (z * 100) + '%';
@@ -174,8 +206,34 @@ function openDoc(src, title) {
   };
   d.showModal();
 }
+function openCatalogue(start) {
+  const C = D.catalogue; if (!C) return;
+  const d = $('#dlg'); d.className = 'catviewer'; let z = 1, cur = 0;
+  const pages = Array.from({ length: C.pages }, (_, i) => `${C.imgDir}${String(i + 1).padStart(2, '0')}.jpg`);
+  prepFile(C.pdf, pdfName(C.pdf, C.title)).catch(() => {});
+  d.innerHTML = `<div class="dvbar"><strong>${esc(C.title)}</strong><span class="cnt" id="catCnt">1 / ${C.pages}</span><span class="spacer"></span>
+      <button class="btn small" value="out" aria-label="Zoom out">−</button><button class="btn small" value="in" aria-label="Zoom in">+</button><button class="btn small" value="send">Send / AirDrop</button><button class="btn small primary" value="close">Close</button></div>
+    <div class="catjump">${C.sections.map(x => `<button type="button" data-page="${x.page}">${esc(x.label)}</button>`).join('')}</div>
+    <div class="catpages" id="catPages">${pages.map((src, i) => `<div class="catpage ${i === 0 || i === C.pages - 1 ? 'single' : ''}"><img src="${esc(src)}" alt="Page ${i + 1}" ${i < 3 ? '' : 'loading="lazy"'} decoding="async"></div>`).join('')}</div>`;
+  const sc = d.querySelector('#catPages'), cnt = d.querySelector('#catCnt');
+  const go = n => { const el = sc.children[Math.max(0, Math.min(C.pages - 1, n - 1))]; sc.scrollTo({ left: el.offsetLeft - sc.offsetLeft, behavior: 'auto' }); };
+  const upd = () => { const mid = sc.scrollLeft + sc.clientWidth / 2; let i = 0; for (const el of sc.children) { if (el.offsetLeft - sc.offsetLeft + el.offsetWidth > mid) break; i++; } cur = Math.min(i, C.pages - 1); cnt.textContent = `${cur + 1} / ${C.pages}`;
+    d.querySelectorAll('.catjump button').forEach((b, k) => { const nx = C.sections[k + 1]; b.classList.toggle('on', cur + 1 >= C.sections[k].page && (!nx || cur + 1 < nx.page)); }); };
+  sc.addEventListener('scroll', () => requestAnimationFrame(upd), { passive: true });
+  d.onclick = e => {
+    const v = e.target.value, pg = e.target.dataset.page;
+    if (e.target === d || v === 'close') { d.close(); d.innerHTML = ''; return; }
+    if (v === 'send') return sendFile(C.pdf, C.title);
+    if (pg) return go(+pg);
+    if (v === 'in') z = Math.min(2.5, z + .5); else if (v === 'out') z = Math.max(1, z - .5); else return;
+    d.style.setProperty('--catz', z); sc.classList.toggle('zoomed', z > 1); requestAnimationFrame(() => go(cur + 1));
+  };
+  d.style.setProperty('--catz', 1);
+  d.showModal(); requestAnimationFrame(() => { go(start); upd(); });
+}
 function zoomHandler(e) {
-  const b = e.target.closest('[data-doc]'); if (b) return openDoc(b.dataset.doc, b.dataset.title);
+  const cat = e.target.closest('[data-catalogue]'); if (cat) return openCatalogue(+cat.dataset.catalogue || 1);
+  const b = e.target.closest('[data-doc]'); if (b) return openDoc(b.dataset.doc, b.dataset.title, b.dataset.pdf);
   const img = e.target.closest('#gMain img, img[data-zoom]'); if (!img) return;
   const d = $('#dlg'); d.className = 'lightbox'; d.innerHTML = `<img src="${esc(img.src)}" alt="">`;
   d.onclick = () => { d.close(); d.className = ''; };
@@ -736,6 +794,11 @@ $('#dlg').addEventListener('close', () => { $('#dlg').className = ''; });
 updateCount();
 route();
 odInit();
+window.addEventListener('load', () => setTimeout(async () => {   // keep the PDFs for sending available offline (cached by the service worker)
+  if (!navigator.onLine) return;
+  const urls = [...D.products.flatMap(p => (p.datasheets || []).map(x => x.pdf)), D.catalogue && D.catalogue.pdf].filter(Boolean);
+  for (const u of urls) { try { await (await fetch(u)).blob(); } catch { return; } }
+}, 6000));
 if ('serviceWorker' in navigator) {
   // updates: check whenever the app is opened / brought back, and reload once when a new version takes over
   // (never in the middle of filling a lead – then a toast asks to reopen the app)

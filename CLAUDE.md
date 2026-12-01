@@ -5,6 +5,7 @@ Installable web app (PWA) for an iPad at the Macori stand. English UI. Static fi
 
 ## What it does
 - Product catalogue: Bucket, Hydrokit, LEO System, Fire Tank, Backpacks, Sling Connector (photos, texts, technical tables, datasheet images, YouTube links).
+- Catalogue 2025 (31 PDF pages as images in `img/catalogue/`, PDF in `files/`) opens from the bottom of the Products screen; datasheets and the catalogue can be sent with "Send / AirDrop" (Web Share API; PDFs in `files/`, cached by the service worker in the separate `macori-files` cache).
 - Lead capture form: name, company, job title, email, phone, free-text interest, product checkboxes, lead level (hot / interested / curious).
 - Business-card photo -> OCR (tesseract.js, bundled in `vendor/`) fills the form fields.
 - Leads list grouped by level, editable. Follow-up email draft per lead (mailto, editable dialog with Copy).

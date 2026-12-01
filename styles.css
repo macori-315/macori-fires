@@ -517,3 +517,25 @@ dialog::backdrop{background:rgba(24,32,38,.45);-webkit-backdrop-filter:blur(8px)
   .tab,.pside .tab{flex:1 1 auto;padding:0 8px;font-size:.84rem;text-align:center}
   h1{font-size:1.9rem}
 }
+
+/* catalogue banner + viewer */
+.pbar.cat{background:var(--red);border:0;width:100%;text-align:left;font:inherit;cursor:pointer;padding:0}
+.pbar.cat .pbar-tag{color:rgba(255,255,255,.92)}
+.pbar.cat .pbar-hl{color:#fff;opacity:.9;font-weight:500}
+.pbar.cat .pbar-img{background:#b8001f}
+.pbar.cat .pbar-go{background:#fff;color:var(--red)}
+dialog.catviewer{padding:0;width:min(1500px,98vw);max-width:none;height:96vh;max-height:none;overflow:hidden;border-radius:22px;background:#1c252a}
+dialog.catviewer[open]{display:flex;flex-direction:column}
+.catviewer .dvbar{gap:10px}
+.catviewer .cnt{font-size:.85rem;color:rgba(255,255,255,.7);font-variant-numeric:tabular-nums}
+.catjump{display:flex;gap:8px;overflow-x:auto;padding:8px 14px;background:rgba(50,62,70,.96);flex:none;scrollbar-width:none}
+.catjump::-webkit-scrollbar{display:none}
+.catjump button{flex:none;min-height:36px;padding:0 16px;border:0;border-radius:999px;background:rgba(255,255,255,.12);color:#fff;font:inherit;font-size:.88rem;font-weight:500;cursor:pointer}
+.catjump button.on{background:#fff;color:var(--gray);font-weight:600}
+.catpages{flex:1;min-height:0;display:flex;overflow-x:auto;overflow-y:hidden;scroll-snap-type:x mandatory;-webkit-overflow-scrolling:touch;background:#1c252a;touch-action:pan-x pan-y pinch-zoom}
+.catpage{flex:none;height:100%;aspect-ratio:2481/1754;scroll-snap-align:center;display:flex;align-items:center;justify-content:center;padding:10px 6px}
+.catpage.single{aspect-ratio:1241/1754}
+.catpage img{max-width:100%;max-height:100%;height:100%;width:auto;object-fit:contain;border-radius:6px;background:#fff;box-shadow:0 6px 28px rgba(0,0,0,.4)}
+.catpages.zoomed{overflow:auto;scroll-snap-type:none}
+.catpages.zoomed .catpage{height:calc(100% * var(--catz,1))}
+@media (max-width:700px){.catviewer .cnt{display:none}dialog.catviewer{width:100vw;height:100vh;height:100dvh;border-radius:0}.catviewer .dvbar .btn.small{padding:0 11px}}

@@ -128,19 +128,23 @@ window.MACORI = {
    "datasheets": [
     {
      "title": "Datasheet S-Series (400–700 L)",
-     "image": "img/docs/datasheet-bucket-S.jpg"
+     "image": "img/docs/datasheet-bucket-S.jpg",
+     "pdf": "files/datasheets/Macori-Datasheet-Bucket-S.pdf"
     },
     {
      "title": "Datasheet M-Series (800–1200 L)",
-     "image": "img/docs/datasheet-bucket-M.jpg"
+     "image": "img/docs/datasheet-bucket-M.jpg",
+     "pdf": "files/datasheets/Macori-Datasheet-Bucket-M.pdf"
     },
     {
      "title": "Datasheet L-Series (1400–2500 L)",
-     "image": "img/docs/datasheet-bucket-L.jpg"
+     "image": "img/docs/datasheet-bucket-L.jpg",
+     "pdf": "files/datasheets/Macori-Datasheet-Bucket-L.pdf"
     },
     {
      "title": "Datasheet XL-Series (3000–5000 L)",
-     "image": "img/docs/datasheet-bucket-XL.jpg"
+     "image": "img/docs/datasheet-bucket-XL.jpg",
+     "pdf": "files/datasheets/Macori-Datasheet-Bucket-XL.pdf"
     }
    ],
    "benefits": [
@@ -278,7 +282,8 @@ window.MACORI = {
    "datasheets": [
     {
      "title": "Datasheet Hydrokit",
-     "image": "img/docs/datasheet-hydrokit.jpg"
+     "image": "img/docs/datasheet-hydrokit.jpg",
+     "pdf": "files/datasheets/Macori-Datasheet-Hydrokit.pdf"
     }
    ]
   },
@@ -376,7 +381,8 @@ window.MACORI = {
    "datasheets": [
     {
      "title": "Datasheet LEO System",
-     "image": "img/docs/datasheet-leo.jpg"
+     "image": "img/docs/datasheet-leo.jpg",
+     "pdf": "files/datasheets/Macori-Datasheet-Leo.pdf"
     }
    ],
    "benefits": [
@@ -457,7 +463,8 @@ window.MACORI = {
    "datasheets": [
     {
      "title": "Datasheet Fire Tank",
-     "image": "img/docs/datasheet-firetank.jpg"
+     "image": "img/docs/datasheet-firetank.jpg",
+     "pdf": "files/datasheets/Macori-Datasheet-Firetank.pdf"
     }
    ]
   },
@@ -525,23 +532,28 @@ window.MACORI = {
    "datasheets": [
     {
      "title": "Datasheet Fire Hawk – Standard model",
-     "image": "img/docs/datasheet-backpack-firehawk-standard.jpg"
+     "image": "img/docs/datasheet-backpack-firehawk-standard.jpg",
+     "pdf": "files/datasheets/Macori-Datasheet-Backpack-FireHawk-Standard.pdf"
     },
     {
      "title": "Datasheet Fire Hawk – XL model",
-     "image": "img/docs/datasheet-backpack-firehawk-xl.jpg"
+     "image": "img/docs/datasheet-backpack-firehawk-xl.jpg",
+     "pdf": "files/datasheets/Macori-Datasheet-Backpack-FireHawk-XL.pdf"
     },
     {
      "title": "Datasheet Castor",
-     "image": "img/docs/datasheet-backpack-castor.jpg"
+     "image": "img/docs/datasheet-backpack-castor.jpg",
+     "pdf": "files/datasheets/Macori-Datasheet-Backpack-Castor.pdf"
     },
     {
      "title": "Datasheet Yak",
-     "image": "img/docs/datasheet-backpack-yak.jpg"
+     "image": "img/docs/datasheet-backpack-yak.jpg",
+     "pdf": "files/datasheets/Macori-Datasheet-Backpack-Yak.pdf"
     },
     {
      "title": "Datasheet Rhino",
-     "image": "img/docs/datasheet-backpack-rhino.jpg"
+     "image": "img/docs/datasheet-backpack-rhino.jpg",
+     "pdf": "files/datasheets/Macori-Datasheet-Backpack-Rhino.pdf"
     }
    ]
   },
@@ -577,7 +589,8 @@ window.MACORI = {
    "datasheets": [
     {
      "title": "Datasheet Connector SM-Series",
-     "image": "img/docs/datasheet-sling-connector.jpg"
+     "image": "img/docs/datasheet-sling-connector.jpg",
+     "pdf": "files/datasheets/Macori-Datasheet-Sling-Connector.pdf"
     }
    ],
    "highlight": "2,000 kg working load limit",
@@ -608,5 +621,46 @@ window.MACORI = {
     }
    ]
   }
- ]
+ ],
+ "catalogue": {
+  "title": "Catalogue 2025",
+  "pdf": "files/MACORI-Catalogue-2025.pdf",
+  "pages": 31,
+  "cover": "img/catalogue/p-01.jpg",
+  "imgDir": "img/catalogue/p-",
+  "sections": [
+   {
+    "label": "Bucket",
+    "page": 6
+   },
+   {
+    "label": "LEO System",
+    "page": 11
+   },
+   {
+    "label": "LEO Foam",
+    "page": 14
+   },
+   {
+    "label": "Control Box",
+    "page": 16
+   },
+   {
+    "label": "Heliwinder",
+    "page": 17
+   },
+   {
+    "label": "Backpacks",
+    "page": 18
+   },
+   {
+    "label": "Hydrokit",
+    "page": 27
+   },
+   {
+    "label": "Fire Tank",
+    "page": 29
+   }
+  ]
+ }
 };
