@@ -329,18 +329,164 @@ function render(im, maxSide, gray) {
   return c;
 }
 const CARD_FIELDS = ['name', 'company', 'title', 'email', 'phone'];
+
+/* ---- image side: find the card, straighten it, enlarge it ---- */
+const mkCanvas = (w, h) => { const c = document.createElement('canvas'); c.width = Math.max(1, Math.round(w)); c.height = Math.max(1, Math.round(h)); return c; };
+function boxMean(src, w, h, r) { // mean filter with an integral image (Float32Array in, Float32Array out)
+  const W1 = w + 1, I = new Float64Array(W1 * (h + 1));
+  for (let y = 0; y < h; y++) { let row = 0; for (let x = 0; x < w; x++) { row += src[y * w + x]; I[(y + 1) * W1 + x + 1] = I[y * W1 + x + 1] + row; } }
+  const out = new Float32Array(w * h);
+  for (let y = 0; y < h; y++) { const y0 = Math.max(0, y - r), y1 = Math.min(h - 1, y + r); for (let x = 0; x < w; x++) { const x0 = Math.max(0, x - r), x1 = Math.min(w - 1, x + r); out[y * w + x] = (I[(y1 + 1) * W1 + x1 + 1] - I[y0 * W1 + x1 + 1] - I[(y1 + 1) * W1 + x0] + I[y0 * W1 + x0]) / ((x1 - x0 + 1) * (y1 - y0 + 1)); } }
+  return out;
+}
+function findCardBox(im) {            // card = the biggest region that differs from the colour of the photo's border
+  const W = im.width, H = im.height, k = 480 / Math.max(W, H), w = Math.max(8, Math.round(W * k)), h = Math.max(8, Math.round(H * k));
+  const c = mkCanvas(w, h), x = c.getContext('2d', { willReadFrequently: true }); x.imageSmoothingQuality = 'high'; x.drawImage(im, 0, 0, w, h);
+  const p = x.getImageData(0, 0, w, h).data, bw = Math.max(3, Math.round(Math.min(w, h) * 0.05)), S = [[], [], []];
+  const take = (xx, yy) => { const i = (yy * w + xx) * 4; S[0].push(p[i]); S[1].push(p[i + 1]); S[2].push(p[i + 2]); };
+  for (let yy = 0; yy < h; yy++) for (let xx = 0; xx < w; xx++) if (yy < bw || yy >= h - bw || xx < bw || xx >= w - bw) take(xx, yy);
+  const med = a => { a.sort((u, v) => u - v); return a[a.length >> 1]; }, bg = S.map(med);
+  let d = new Float32Array(w * h); for (let i = 0; i < w * h; i++) { const dr = p[i * 4] - bg[0], dg = p[i * 4 + 1] - bg[1], db = p[i * 4 + 2] - bg[2]; d[i] = Math.sqrt(dr * dr + dg * dg + db * db); }
+  d = boxMean(d, w, h, 2);
+  let mx = 0; for (let i = 0; i < d.length; i++) if (d[i] > mx) mx = d[i];
+  const hist = new Float64Array(256); for (let i = 0; i < d.length; i++) hist[Math.min(255, Math.floor(d[i] / (mx + 1e-6) * 256))]++;
+  let tot = d.length, sumAll = 0; for (let i = 0; i < 256; i++) sumAll += i * hist[i];
+  let wB = 0, sumB = 0, bestV = -1, bestT = 0; for (let i = 0; i < 256; i++) { wB += hist[i]; if (!wB) continue; const wF = tot - wB; if (!wF) break; sumB += i * hist[i]; const mB = sumB / wB, mF = (sumAll - sumB) / wF, v = wB * wF * (mB - mF) * (mB - mF); if (v > bestV) { bestV = v; bestT = i; } }
+  const thr = Math.max((bestT + 1) * (mx + 1e-6) / 256, 22);
+  const mask = new Uint8Array(w * h); for (let i = 0; i < w * h; i++) mask[i] = d[i] > thr ? 1 : 0;
+  const seen = new Uint8Array(w * h), q = new Int32Array(w * h); let best = null, bs = 0;
+  for (let i = 0; i < w * h; i++) {
+    if (!mask[i] || seen[i]) continue;
+    let qs = 0, qe = 0; q[qe++] = i; seen[i] = 1; let n = 0, x0 = w, x1 = 0, y0 = h, y1 = 0;
+    while (qs < qe) { const j = q[qs++], jy = (j / w) | 0, jx = j - jy * w; n++; if (jx < x0) x0 = jx; if (jx > x1) x1 = jx; if (jy < y0) y0 = jy; if (jy > y1) y1 = jy;
+      if (jx > 0 && mask[j - 1] && !seen[j - 1]) { seen[j - 1] = 1; q[qe++] = j - 1; } if (jx < w - 1 && mask[j + 1] && !seen[j + 1]) { seen[j + 1] = 1; q[qe++] = j + 1; }
+      if (jy > 0 && mask[j - w] && !seen[j - w]) { seen[j - w] = 1; q[qe++] = j - w; } if (jy < h - 1 && mask[j + w] && !seen[j + w]) { seen[j + w] = 1; q[qe++] = j + w; } }
+    if (n > bs) { bs = n; best = [x0, y0, x1 + 1, y1 + 1]; }
+  }
+  if (!best) return null;
+  let [x0, y0, x1, y1] = best; const bw2 = x1 - x0, bh2 = y1 - y0, frac = (bw2 * bh2) / (w * h);
+  if (frac < 0.12 || frac > 0.93) return null;
+  // only trust it when it really looks like a card lying on a surface: a solid region, card proportions, not glued to the photo edges
+  const fill = bs / (bw2 * bh2), ar = Math.max(bw2, bh2) / Math.min(bw2, bh2), touching = (x0 <= 2) + (y0 <= 2) + (x1 >= w - 2) + (y1 >= h - 2);
+  if (fill < 0.55 || ar < 1.15 || ar > 2.6 || touching >= 3) return null;
+  const pad = Math.round(0.05 * Math.max(x1 - x0, y1 - y0)) + 3;
+  x0 = Math.max(0, x0 - pad); y0 = Math.max(0, y0 - pad); x1 = Math.min(w, x1 + pad); y1 = Math.min(h, y1 + pad);
+  return { x: x0 / k, y: y0 / k, w: (x1 - x0) / k, h: (y1 - y0) / k, bg };
+}
+function skewAngle(cv) {              // text lines are straight when the row profile of "ink" is the sharpest
+  const k = 640 / Math.max(cv.width, cv.height), w = Math.max(16, Math.round(cv.width * k)), h = Math.max(16, Math.round(cv.height * k));
+  const c = mkCanvas(w, h), x = c.getContext('2d', { willReadFrequently: true }); x.drawImage(cv, 0, 0, w, h);
+  const p = x.getImageData(0, 0, w, h).data, L = new Float32Array(w * h); for (let i = 0; i < w * h; i++) L[i] = .299 * p[i * 4] + .587 * p[i * 4 + 1] + .114 * p[i * 4 + 2];
+  const mu = boxMean(L, w, h, 8), pts = [];
+  for (let yy = 2; yy < h - 2; yy++) for (let xx = 2; xx < w - 2; xx++) if (Math.abs(L[yy * w + xx] - mu[yy * w + xx]) > 22) pts.push(xx - w / 2, yy - h / 2);
+  if (pts.length < 200) return 0;
+  const score = a => { const t = a * Math.PI / 180, cs = Math.cos(t), sn = Math.sin(t), bins = new Float64Array(h * 2 + 4); for (let i = 0; i < pts.length; i += 2) bins[Math.round(pts[i + 1] * cs - pts[i] * sn + h + 1)]++; let s = 0; for (let i = 0; i < bins.length; i++) s += bins[i] * bins[i]; return s; };
+  let bestA = 0, bestS = -1; for (let a = -12; a <= 12; a += 0.5) { const s = score(a); if (s > bestS) { bestS = s; bestA = a; } }
+  for (let a = bestA - 0.5; a <= bestA + 0.5; a += 0.1) { const s = score(a); if (s > bestS) { bestS = s; bestA = a; } }
+  return Math.abs(bestA) < 0.6 ? 0 : bestA;
+}
+function straighten(cv, deg, bg) {
+  if (!deg) return cv; const t = deg * Math.PI / 180, cs = Math.abs(Math.cos(t)), sn = Math.abs(Math.sin(t));
+  const out = mkCanvas(cv.width * cs + cv.height * sn, cv.width * sn + cv.height * cs), x = out.getContext('2d');
+  x.fillStyle = `rgb(${bg[0] | 0},${bg[1] | 0},${bg[2] | 0})`; x.fillRect(0, 0, out.width, out.height);
+  x.imageSmoothingQuality = 'high'; x.translate(out.width / 2, out.height / 2); x.rotate(-t); x.drawImage(cv, -cv.width / 2, -cv.height / 2);
+  return out;
+}
+function scaleTo(cv, maxSide) { const k = Math.min(2.2, maxSide / Math.max(cv.width, cv.height)), c = mkCanvas(cv.width * k, cv.height * k), x = c.getContext('2d', { willReadFrequently: true }); x.imageSmoothingQuality = 'high'; x.drawImage(cv, 0, 0, c.width, c.height); return c; }
+function grayStretch(cv, maxSide) {
+  const k = Math.min(2.2, maxSide / Math.max(cv.width, cv.height)), c = mkCanvas(cv.width * k, cv.height * k), x = c.getContext('2d', { willReadFrequently: true });
+  x.imageSmoothingQuality = 'high'; x.drawImage(cv, 0, 0, c.width, c.height);
+  const id = x.getImageData(0, 0, c.width, c.height), p = id.data, hist = new Uint32Array(256);
+  for (let i = 0; i < p.length; i += 4) { const g = Math.round(.299 * p[i] + .587 * p[i + 1] + .114 * p[i + 2]); p[i] = g; hist[g]++; }
+  const n = p.length / 4; let lo = 0, hi = 255, acc = 0;
+  for (let v = 0; v < 256; v++) { acc += hist[v]; if (acc >= n * .01) { lo = v; break; } }
+  acc = 0; for (let v = 255; v >= 0; v--) { acc += hist[v]; if (acc >= n * .01) { hi = v; break; } }
+  const s = 255 / Math.max(1, hi - lo);
+  for (let i = 0; i < p.length; i += 4) { const g = Math.max(0, Math.min(255, (p[i] - lo) * s)); p[i] = p[i + 1] = p[i + 2] = g; }
+  x.putImageData(id, 0, 0); return c;
+}
+function localContrast(cv, opt) {      // "ink map": how far each pixel's COLOUR is from the local background colour, drawn as dark ink on white.
+  const P = Object.assign({ T: 25, G: 2.2, erase: true, win: 42 }, window.__inkParams || {}, opt || {});
+  const w = cv.width, h = cv.height, x = cv.getContext('2d', { willReadFrequently: true }), id = x.getImageData(0, 0, w, h), p = id.data;
+  const ch = [0, 1, 2].map(k => { const a = new Float32Array(w * h); for (let i = 0; i < w * h; i++) a[i] = p[i * 4 + k]; return a; });
+  const r = Math.max(14, Math.round(Math.min(w, h) / P.win)), mu = ch.map(a => boxMean(a, w, h, r)), g = new Uint8Array(w * h);
+  for (let i = 0; i < w * h; i++) { const dr = ch[0][i] - mu[0][i], dg = ch[1][i] - mu[1][i], db = ch[2][i] - mu[2][i], d = Math.sqrt(dr * dr + dg * dg + db * db); g[i] = 255 - Math.max(0, Math.min(255, (d - P.T) * P.G)); }
+  if (P.erase) {                                   // erase long thin lines (card edges, band borders) that would glue to the text
+    const maxT = Math.max(6, Math.round(h / 90)), minL = Math.round(w * 0.2);
+    const ink = (i) => g[i] < 128;
+    for (let yy = 0; yy < h; yy++) { let run = 0; for (let xx = 0; xx <= w; xx++) { const on = xx < w && ink(yy * w + xx); if (on) run++; else { if (run >= minL) { let thick = 1, y2 = yy - 1, mid = xx - (run >> 1); while (y2 >= 0 && thick < maxT + 2 && ink(y2 * w + mid)) { thick++; y2--; } y2 = yy + 1; while (y2 < h && thick < maxT * 2 && ink(y2 * w + mid)) { thick++; y2++; } if (thick <= maxT) for (let k = xx - run; k < xx; k++) { g[yy * w + k] = 255; } } run = 0; } } }
+    const minV = Math.round(h * 0.25);
+    for (let xx = 0; xx < w; xx++) { let run = 0; for (let yy = 0; yy <= h; yy++) { const on = yy < h && ink(yy * w + xx); if (on) run++; else { if (run >= minV) { let thick = 1, x2 = xx - 1, mid = yy - (run >> 1); while (x2 >= 0 && thick < maxT + 2 && ink(mid * w + x2)) { thick++; x2--; } x2 = xx + 1; while (x2 < w && thick < maxT * 2 && ink(mid * w + x2)) { thick++; x2++; } if (thick <= maxT) for (let k = yy - run; k < yy; k++) { g[k * w + xx] = 255; } } run = 0; } } }
+  }
+  const o = mkCanvas(w, h), ox = o.getContext('2d'), od = ox.createImageData(w, h);
+  for (let i = 0; i < w * h; i++) { od.data[i * 4] = od.data[i * 4 + 1] = od.data[i * 4 + 2] = g[i]; od.data[i * 4 + 3] = 255; }
+  ox.putImageData(od, 0, 0); return o;
+}
+function prepareCard(im) {
+  const k0 = Math.min(1, 4032 / Math.max(im.width, im.height));        // keep canvases inside Safari's size limits
+  const src = mkCanvas(im.width * k0, im.height * k0), sx = src.getContext('2d'); sx.imageSmoothingQuality = 'high'; sx.drawImage(im, 0, 0, src.width, src.height);
+  const box = findCardBox(im); let cv = src, bg = [255, 255, 255];
+  if (box) { const bx = box.x * k0, by = box.y * k0, bw = box.w * k0, bh = box.h * k0, c = mkCanvas(bw, bh); c.getContext('2d').drawImage(src, bx, by, bw, bh, 0, 0, c.width, c.height); cv = c; bg = box.bg; }
+  const ang = skewAngle(cv), crop = cv; cv = straighten(cv, ang, bg);
+  return { canvas: cv, angle: ang, box, crop, bg };
+}
+
+if (window.__cardDev) window.__cardFns = { prepareCard, grayStretch, scaleTo, localContrast };
+/* ---- text side: several reading passes, then CardParser decides which line is which field ---- */
+async function recognizeLines(w, cv, psm, opts) {
+  await w.setParameters({ tessedit_pageseg_mode: String(psm), preserve_interword_spaces: '1', user_defined_dpi: '300', tessedit_char_whitelist: (opts && opts.whitelist) || '' });
+  const { data } = await w.recognize(cv, {}, { blocks: true, text: true });
+  return (data.lines || []).map(l => ({ t: (l.text || '').replace(/\n/g, ' ').trim(), x0: l.bbox.x0, y0: l.bbox.y0, x1: l.bbox.x1, y1: l.bbox.y1, c: l.confidence }));
+}
+function rotateCanvas(cv, quarterTurns) {
+  const q = ((quarterTurns % 4) + 4) % 4; if (!q) return cv;
+  const o = mkCanvas(q % 2 ? cv.height : cv.width, q % 2 ? cv.width : cv.height), x = o.getContext('2d');
+  x.translate(o.width / 2, o.height / 2); x.rotate(q * Math.PI / 2); x.drawImage(cv, -cv.width / 2, -cv.height / 2); return o;
+}
+let ocrDeadline = 0;
+async function timedLines(w, cv, psm) {      // one pass, never longer than the time that is left (a textured photo can make the engine crawl)
+  const left = ocrDeadline - Date.now(); if (left < 2500) return null;
+  let timer; const guard = new Promise(res => { timer = setTimeout(() => res('timeout'), Math.min(left, 40000)); });
+  const r = await Promise.race([recognizeLines(w, cv, psm), guard]); clearTimeout(timer);
+  if (r === 'timeout') { try { await worker.terminate(); } catch (e) {} worker = null; ocrAborted = true; return null; }
+  return r;
+}
+let ocrAborted = false;
+const nAlnum = t => (t.match(/[\p{L}\p{N}]/gu) || []).length;
+const goodLines = ls => ls.filter(l => l.c > 60 && nAlnum(l.t) >= 4).length;
+// amount of text sitting in properly horizontal lines: sideways / upside-down cards come back as tall, merged boxes
+const horizText = ls => ls.filter(l => l.c > 55 && (l.x1 - l.x0) > 1.3 * (l.y1 - l.y0)).reduce((s, l) => s + nAlnum(l.t), 0);
 async function readCard(im, onProgress) {
-  const img = render(im, 2400, true), w = await getWorker();
-  const texts = [], passes = [3, 11, 6]; let f = {};
-  for (let i = 0; i < passes.length; i++) {
-    // 3 = automatic layout (clean lines), 11 = sparse text (finds scattered / light-on-dark text), 6 = single block (only if still incomplete)
-    if (i === 2 && CARD_FIELDS.filter(k => f[k]).length >= 5) break;
-    ocrProgress = p => onProgress((i + p) / passes.length);
-    await w.setParameters({ tessedit_pageseg_mode: String(passes[i]), preserve_interword_spaces: '1', user_defined_dpi: '300' });
-    texts.push((await w.recognize(img)).data.text);
-    f = parseCard(texts);
+  ocrDeadline = Date.now() + (window.__cardDev ? 600000 : 50000); ocrAborted = false;
+  const prep = prepareCard(im), w = await getWorker(), dev = !!window.__cardDev;
+  let base = prep.canvas, A = grayStretch(base, 2600), big = scaleTo(base, 2600), ink = null;
+  const inkMap = () => ink || (ink = localContrast(big));
+  // order matters: the first two passes (normal text + colour ink map) already settle most cards; the rest only run when the result is not convincing
+  const plan = [['A', 3], ['I', 3], ['A', 11], ['I', 11], ['A', 6]];
+  const passes = []; let f = {};
+  ocrProgress = p => onProgress(p / plan.length);
+  let first = await timedLines(w, A, 3); if (!first) { ocrProgress = null; return { name: '', company: '', title: '', email: '', phone: '' }; }
+  const total = ls => ls.reduce((s, l) => s + nAlnum(l.t), 0);
+  if (goodLines(first) < 4 || horizText(first) < 0.6 * total(first)) {      // the card may be sideways or upside down: keep the orientation with the most horizontal text
+    let bestScore = horizText(first), bestBase = base;
+    for (const q of [1, 3, 2]) {
+      const rc = rotateCanvas(prep.crop, q), cand = straighten(rc, skewAngle(rc), prep.bg);      // straighten again for this orientation
+      const r = await timedLines(w, grayStretch(cand, 2600), 3); if (!r) break; const sc = horizText(r);
+      if (sc > bestScore * 1.25 + 8) { bestScore = sc; bestBase = cand; first = r; }
+      if (bestScore >= 60 && horizText(first) >= 0.75 * total(first)) break;
+    }
+    if (bestBase !== base) { base = bestBase; A = grayStretch(base, 2600); big = scaleTo(base, 2600); ink = null; }
+  }
+  passes.push(first);
+  for (let i = 1; i < plan.length; i++) {
+    ocrProgress = p => onProgress((i + p) / plan.length);
+    const lines = await timedLines(w, plan[i][0] === 'A' ? A : inkMap(), plan[i][1]); if (!lines) break;
+    passes.push(lines);
+    if (i >= 1) { f = CardParser.parse(passes, { width: A.width, height: A.height }); if (f._ok && !dev) break; }
   }
   ocrProgress = null;
+  if (passes.length < 2) f = CardParser.parse(passes, { width: A.width, height: A.height });
+  if (dev) window.__cardPasses = { passes, w: A.width, h: A.height, angle: prep.angle, box: prep.box };
   return f;
 }
 async function scanCard(file, sync) {
@@ -370,137 +516,6 @@ async function scanCard(file, sync) {
     console.error(err); msg.textContent = 'Card reading failed – please type the details manually.';
   }
   fill.style.width = '100%'; setTimeout(() => bar.hidden = true, 600);
-}
-
-/* --- card text parsing (tolerant of typical OCR slips) --- */
-const squash = s => (s || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9]/g, '');
-function lcs(a, b) { // longest common substring length
-  let best = 0, prev = new Array(b.length + 1).fill(0);
-  for (let i = 1; i <= a.length; i++) { const cur = new Array(b.length + 1).fill(0); for (let j = 1; j <= b.length; j++) if (a[i - 1] === b[j - 1]) { cur[j] = prev[j - 1] + 1; if (cur[j] > best) best = cur[j]; } prev = cur; }
-  return best;
-}
-function lev(a, b) {
-  const d = Array.from({ length: a.length + 1 }, (_, i) => [i, ...new Array(b.length).fill(0)]);
-  for (let j = 1; j <= b.length; j++) d[0][j] = j;
-  for (let i = 1; i <= a.length; i++) for (let j = 1; j <= b.length; j++) d[i][j] = Math.min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
-  return d[a.length][b.length];
-}
-const ADDR_RE = /\b(street|st\.|road|rd\.?|avenue|av\.?|avda|calle|c\/|strasse|straße|str\.|rue|via|plaza|platz|carrer|paseo|boulevard|blvd|po box|zip|floor|suite)\b/i;
-const TITLE_RE = /\b(manager|director|engineer|ceo|cto|coo|cfo|pilot|head|chief|sales|operations|officer|president|owner|founder|partner|responsible|commander|captain|supervisor|coordinator|specialist|consultant|executive|procurement|purchas|technician|chef|leiter|directeur|gerente|jefe|vp|vice|lead|advisor|adviser|inspector|instructor|analyst|assistant|representative|account|business|development|marketing|general|managing|logistics|fleet|training)\b/i;
-const COMP_RE = /\b(ltd|llc|gmbh|inc|s\.?l\.?u?|s\.?a\.?|s\.?r\.?l\.?|ag|bv|oy|ab|as|aps|kft|spa|sas|corp|co\.|company|group|aviation|aero|air|helicopters?|heli|helis|rescue|fire|firefighting|services|systems|industries|airlines|police|forest|forestry|national|ministry|department|brigade|emergency|protection|civil|equipment|technologies|solutions)\b/i;
-function parseCard(input) {
-  const texts = Array.isArray(input) ? input : [input];
-  const parsed = texts.map(parseCardText);
-  const all = texts.join('\n');
-  const out = { name: '', company: '', title: '', email: '', phone: '' };
-  // cleaner layout passes (first) win for name / company / title; later passes only fill gaps
-  const LEGAL = /\b(AB|AG|GmbH|Ltd\.?|LLC|S\.?L\.?U?|S\.?A\.?|SRL|BV|OY|Inc\.?|SAS|SpA|ApS|Oy)$/;
-  for (const k of ['name', 'company', 'title']) {
-    let c = parsed.map(p => p[k]).filter(Boolean);
-    c = c.filter(v => !c.some(o => o !== v && squash(o).length > squash(v).length && squash(o).includes(squash(v))));   // keep the most complete version
-    out[k] = (k === 'company' && c.find(v => LEGAL.test(v))) || c[0] || '';
-  }
-  out.email = pickEmail(all, parsed);
-  out.phone = pickPhone(all);
-  // company fallback from the e-mail domain
-  if (!out.company) {
-    const dom = (out.email.split('@')[1] || '').split('.')[0];
-    if (dom && !/^(gmail|hotmail|outlook|yahoo|icloud|live|gmx|web|protonmail|msn|aol|telefonica|movistar|orange)$/.test(dom)) out.company = dom.charAt(0).toUpperCase() + dom.slice(1);
-  }
-  return out;
-}
-function cleanLines(text) {
-  return text.split(/\r?\n/).map(l => l
-    .replace(/(\p{L})[|\]\[!](?=\s|$)/gu, '$1I')      // "KOWALSK]" -> "KOWALSKI"
-    .replace(/[|_~•·¦]/g, ' ').replace(/\s+/g, ' ').trim()).filter(l => l.length > 1);
-}
-function emailCandidates(text) {
-  const c = [];
-  // direct matches (also with stray spaces around @ or dots)
-  for (const m of text.matchAll(/[A-Za-z0-9][A-Za-z0-9._%+\-]*\s?@\s?[A-Za-z0-9][A-Za-z0-9.\-]*\.[A-Za-z]{2,}/g)) c.push(m[0].replace(/\s/g, '').toLowerCase());
-  // OCR often reads "." as a space: "anna kowalski@nordicfire se"
-  for (const l of text.split(/\r?\n/)) {
-    const m = l.match(/([A-Za-z0-9._%+\-]+(?: [A-Za-z0-9._%+\-]+){0,2})\s?@\s?([A-Za-z0-9.\-]+(?: [A-Za-z0-9.\-]+){0,3})/);
-    if (!m) continue;
-    const local = m[1].trim().replace(/ /g, '.').toLowerCase(), dom = m[2].trim().replace(/ /g, '.').replace(/^\.+|\.+$/g, '').toLowerCase();
-    if (/\.[a-z]{2,}$/.test(dom)) c.push(`${local}@${dom}`);
-  }
-  return c;
-}
-function pickEmail(all, parsed) {
-  const cands = emailCandidates(all);
-  // websites printed on the card give the reliable spelling of the domain
-  const webs = [...all.matchAll(/(?:www\.|https?:\/\/)\s?([A-Za-z0-9\-]+(?:\.[A-Za-z0-9\-]+)*\.[A-Za-z]{2,})/gi)].map(m => m[1].toLowerCase());
-  const score = e => { const d = e.split('@')[1]; let s = /^[a-z0-9._%+\-]+@[a-z0-9\-]+(\.[a-z0-9\-]+)*\.[a-z]{2,}$/.test(e) ? 10 : 0; if (webs.some(w => w === d || w.endsWith('.' + d))) s += 5; s += cands.filter(x => x === e).length; return s; };
-  let best = cands.sort((a, b) => score(b) - score(a))[0] || '';
-  if (best) { const [loc, dom] = best.split('@'), w = webs.find(x => lev(x, dom) <= 2 && x !== dom); if (w) best = loc + '@' + w; }
-  // domain damaged by OCR (e.g. "alpenheli-de", "alpenhe") but printed correctly as a website: rebuild the address
-  const okDom = best && webs.some(w => w === best.split('@')[1] || w.endsWith('.' + best.split('@')[1]));
-  if (webs.length && !okDom) for (const l of all.split(/\r?\n/)) {
-    const m = l.match(/([A-Za-z0-9][A-Za-z0-9._%+\-]*)\s?@\s?([A-Za-z0-9][A-Za-z0-9.\- ]*)/); if (!m) continue;
-    const rd = squash(m[2]), w = webs.find(x => { const sx = squash(x); return rd.length >= 5 && (lev(rd, sx) <= 3 || sx.startsWith(rd)); });
-    if (w) { best = m[1].toLowerCase() + '@' + w; break; }
-  }
-  return best;
-}
-function pickPhone(all) {
-  const found = [];
-  all.split(/\r?\n/).forEach(l => {
-    if (/@/.test(l) || /^\s*(www\.|https?:)/i.test(l)) return;
-    const m = l.match(/((?:\b(?:t|tel|telf?|mob|mobile|mobil|movil|móvil|phone|m|cell|handy|gsm|p|d)\b)?\.?:?\s*)(\+?\(?\d[\d\s().\-\/]{7,}\d)/i);
-    if (!m) return;
-    const digits = m[2].replace(/\D/g, '');
-    if (digits.length < 8 || digits.length > 15) return;
-    if (/\b(fax|f)\b[.:\s]*$/i.test(m[1]) || /\bfax\b/i.test(l.slice(0, m.index + m[1].length))) return;
-    found.push({ v: m[2].replace(/\s+/g, ' ').replace(/[\s\-.]+$/, '').trim(), mobile: /\b(m|mob|mobile|mobil|movil|móvil|cell|handy|gsm)\b/i.test(m[1]) || /\b(mob|mobile|mobil|móvil|movil|cell|handy)\b/i.test(l) });
-  });
-  const pref = found.find(x => x.mobile) || found[0];
-  return pref ? pref.v : '';
-}
-function titleCase(s) { return s.toLowerCase().replace(/(^|[\s'’\-.])(\p{L})/gu, (_, a, b) => a + b.toUpperCase()); }
-function parseCardText(text) {
-  const lines = cleanLines(text);
-  const out = { name: '', company: '', title: '' };
-  const used = new Set();
-  const emails = emailCandidates(text);
-  const webs = [...text.matchAll(/(?:www\.|https?:\/\/)\s?([A-Za-z0-9\-]+(?:\.[A-Za-z0-9\-]+)*)/gi)].map(m => m[1].toLowerCase());
-  const domains = [...emails.map(e => e.split('@')[1]), ...webs].map(d => squash(d.split('.')[0])).filter(d => d.length > 2);
-  lines.forEach((l, i) => { if (/@|\bwww\b|https?:|\.(com|net|org|es|de|fr|it|se|no|fi|pt|ie|uk|eu|tech)\b/i.test(l) && !/\s{2,}/.test(l)) used.add(i); });
-  lines.forEach((l, i) => { const d = l.replace(/\D/g, '').length; if (d >= 7 || /^(t|tel|mob|mobile|fax|f|m|phone)\b[.:\s]*\+?\d/i.test(l)) used.add(i); });
-  lines.forEach((l, i) => { if (ADDR_RE.test(l) || /\d{4,}/.test(l)) used.add(i); });
-
-  // company: line most similar to the e-mail / web domain, else keyword match
-  let bestC = -1, bestS = 0;
-  lines.forEach((l, i) => {
-    if (/@/.test(l) || (used.has(i) && !COMP_RE.test(l))) return;
-    const sq = squash(l); if (sq.length < 3) return;
-    for (const d of domains) { const sc = lcs(sq, d) / Math.min(d.length, Math.max(sq.length, 1)); const bonus = lev(sq.replace(/(ltd|llc|gmbh|inc|sl|sa|srl|ag|bv|oy|ab|as)$/, ''), d) <= 2 ? .3 : 0; if (sc + bonus > bestS && lcs(sq, d) >= 4) { bestS = sc + bonus; bestC = i; } }
-  });
-  if (bestC >= 0 && bestS >= .6) { out.company = lines[bestC]; used.add(bestC); }
-  lines.forEach((l, i) => { if (!out.title && !used.has(i) && TITLE_RE.test(l) && !COMP_RE.test(l.replace(TITLE_RE, ''))) { out.title = l.replace(/^[^\p{L}]+|[^\p{L})]+$/gu, ''); used.add(i); } });
-  if (!out.company) lines.forEach((l, i) => { if (!out.company && !used.has(i) && COMP_RE.test(l)) { out.company = l; used.add(i); } });
-  if (!out.title) lines.forEach((l, i) => { if (!out.title && !used.has(i) && TITLE_RE.test(l)) { out.title = l.replace(/^[^\p{L}]+|[^\p{L})]+$/gu, ''); used.add(i); } });
-
-  // name: letters-only line of 2-4 words; strongly prefer one that matches the e-mail user part
-  const locals = emails.map(e => e.split('@')[0].split(/[._\-]/).filter(x => x.length > 2));
-  const cand = [];
-  lines.forEach((l, i) => {
-    if (used.has(i)) return;
-    let t = l.replace(/^[^\p{L}]+|[^\p{L}.]+$/gu, '').replace(/^(?:mr|mrs|ms|miss|dr|pr|dt|ing|dipl\.?-?ing|prof|sr|sra)\.?\s+/i, '');
-    const w = t.split(' ').filter(Boolean);
-    if (w.length < 2 || w.length > 4 || !w.every(x => /^[\p{L}][\p{L}'’.\-]*$/u.test(x)) || w.some(x => x.replace(/\W/g, '').length < 2 && !/^[\p{Lu}]\.?$/u.test(x))) return;
-    if (COMP_RE.test(t) || TITLE_RE.test(t)) return;
-    const letters = t.replace(/[^\p{L}]/gu, ''), upp = t.replace(/[^\p{Lu}]/gu, '').length;
-    if (upp / letters.length > .6) t = titleCase(t);                                  // "ANNA KOWALSKI" / OCR-garbled caps -> "Anna Kowalski"
-    else if (!/^[\p{Lu}]/u.test(w[0].replace(/^[^\p{L}]+/u, ''))) t = t.charAt(0).toUpperCase() + t.slice(1);
-    const sq = squash(t); let sc = 0;
-    for (const loc of locals) for (const p of loc) if (p.length > 2 && (sq.includes(squash(p)) || lcs(sq, squash(p)) >= Math.min(squash(p).length, 5))) sc += 3;
-    sc += Math.max(0, 2 - i * .25);                                                     // names usually sit near the top
-    cand.push({ i, t, sc });
-  });
-  cand.sort((a, b) => b.sc - a.sc);
-  if (cand.length) { out.name = cand[0].t; used.add(cand[0].i); }
-  return out;
 }
 
 /* ---------- leads list ---------- */

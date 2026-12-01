@@ -7,7 +7,7 @@ Installable web app (PWA) for an iPad at the Macori stand. English UI. Static fi
 - Product catalogue: Bucket, Hydrokit, LEO System, Fire Tank, Backpacks, Sling Connector (photos, texts, technical tables, datasheet images, YouTube links).
 - Catalogue (31 PDF pages as images in `img/catalogue/`, PDF in `files/`) opens from the bottom of the Products screen; datasheets and the catalogue can be sent with "Send / AirDrop" (Web Share API; PDFs in `files/`, cached by the service worker in the separate `macori-files` cache).
 - Lead capture form: name, company, job title, email, phone, free-text interest, product checkboxes, lead level (hot / interested / curious).
-- Business-card photo -> OCR (tesseract.js, bundled in `vendor/`) fills the form fields.
+- Business-card photo -> OCR (tesseract.js, bundled in `vendor/`) fills the form fields: `app.js` finds/straightens the card and runs adaptive OCR passes, `card.js` classifies the lines (multilingual patterns + layout). Benchmark in `tools/card-bench/`.
 - Leads list grouped by level, editable. Follow-up email draft per lead (mailto, editable dialog with Copy).
 - Excel export (`xlsx`, SheetJS bundled): sheets "All leads", "Hot", "Interested", "Curious".
 - OneDrive auto-save (Microsoft Graph + MSAL, `vendor/msal-browser.min.js`): uploads the workbook to
@@ -20,6 +20,7 @@ Installable web app (PWA) for an iPad at the Macori stand. English UI. Static fi
 - `tools/merge_leads.py` (+ `tools/LEEME-merge.md`): merges the per-device OneDrive Excel files (`Macori-leads-European-Rotors-2026-<device>.xlsx`) into one `...-MERGED.xlsx`. Run on a PC/Mac with OneDrive synced. Not part of the PWA.
 
 ## Files
+- `card.js` – business-card OCR lines -> fields (pure, also runs in Node for tests).
 - `index.html`, `styles.css`, `app.js` (all logic, hash routing: `#home`, `#products`, `#product-<id>`, `#lead`, `#lead-<id>`, `#leads`)
 - `data.js` – all product content (`window.MACORI`) plus event name, contact data, OneDrive config. Edit content here.
 - `img/` logos and icons; `img/products/<id>/NN.jpg` photos; `img/docs/datasheet-*.jpg` datasheets shown in an in-app viewer (no PDF redirect).
