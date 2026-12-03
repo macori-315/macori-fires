@@ -1,4 +1,4 @@
-const V = 'macori-v39';
+const V = 'macori-v40';
 const FILES = 'macori-files', LOGOS = 'macori-logos';
 const CORE = ['./', 'index.html', 'styles.css', 'app.js', 'card.js', 'scanner.js', 'data.js', 'manifest.webmanifest',
   'vendor/xlsx.full.min.js', 'vendor/msal-browser.min.js', 'vendor/tesseract.min.js', 'vendor/worker.min.js',

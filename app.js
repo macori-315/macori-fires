@@ -577,6 +577,26 @@ async function scanCard(file, sync, scope) {
   let im; try { im = await loadImage(file); } catch { const m = $(scope === 'main' || !scope ? '#scanMsg' : '#' + scope + '_msg'); if (m) m.textContent = 'Could not open the photo. Please type the details.'; return; }
   return scanImage(im, sync, scope || 'main');
 }
+/* After a scan: the lines read from the card as chips. Tap one or more (e.g. first and last name on separate lines), then pick the field they belong in. */
+function lineTray(msg, f, scope, sync) {
+  const holder = msg.parentElement; holder.querySelector('.rtray')?.remove();
+  const seen = new Set(), lines = ((f._debug && f._debug.lines) || []).filter(l => l.t && l.t.length >= 2 && l.t.length <= 60 && !['email', 'phone', 'web'].includes(l.role) && !seen.has(l.t) && seen.add(l.t)).slice(0, 14);
+  if (!lines.length) return;
+  const t = document.createElement('div'); t.className = 'rtray';
+  t.innerHTML = `<div class="muted rt-h">Something in the wrong field? Tap the lines of the card, then choose where they go.</div><div class="rt-chips">${lines.map(l => `<button type="button" class="rt-chip" data-t="${esc(l.t)}">${esc(l.t)}</button>`).join('')}</div>
+    <div class="rt-go" hidden><button type="button" data-to="name">Name</button><button type="button" data-to="title">Job title</button>${scope === 'main' ? '<button type="button" data-to="company">Company</button>' : ''}</div>`;
+  holder.appendChild(t);
+  const go = t.querySelector('.rt-go'), picked = () => [...t.querySelectorAll('.rt-chip.on')];
+  t.onclick = e => {
+    const c = e.target.closest('.rt-chip'), b = e.target.closest('[data-to]');
+    if (c) { c.classList.toggle('on'); go.hidden = !picked().length; }
+    if (b) {
+      const txt = picked().map(x => x.dataset.t).join(' '), el = $('#' + fid(scope, b.dataset.to));
+      if (el && txt) { el.value = txt; el.dispatchEvent(new Event('input', { bubbles: true })); sync(); toast(b.textContent + ' updated'); }
+      picked().forEach(x => x.classList.remove('on')); go.hidden = true;
+    }
+  };
+}
 async function scanImage(im, sync, scope) {
   scope = scope || 'main';
   const person = scope === 'main' ? null : draft.people.find(p => p.id === scope);
@@ -603,6 +623,7 @@ async function scanImage(im, sync, scope) {
     sync();
     const n = CARD_FIELDS.filter(k => f[k]).length;
     msg.textContent = n ? `Done – ${n} of 5 fields detected. Please check them.` : 'Could not read the card clearly. Try again with better light, or type the details.';
+    lineTray(msg, f, scope, sync);
   } catch (err) {
     console.error(err); msg.textContent = 'Card reading failed – please type the details manually.';
   }

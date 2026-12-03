@@ -186,14 +186,16 @@
       <div class="sc-bottom"><button type="button" class="sc-shutter" data-a="shutter" aria-label="Capture"></button></div>`;
     document.body.appendChild(el); document.body.classList.add('scanning');
     const video = el.querySelector('video'), ov = el.querySelector('canvas'), hint = el.querySelector('#scHint');
-    let stream = null, timer = 0, steady = 0, last = null, lastT = 0, sm = null, lastOkAt = 0, busy = false, started = Date.now(), closed = false;
-    const close = () => { if (closed) return; closed = true; active = false; clearTimeout(timer); if (stream) stream.getTracks().forEach(t => t.stop()); el.remove(); document.body.classList.remove('scanning'); document.removeEventListener('keydown', onKey); document.removeEventListener('visibilitychange', onVis); };
+    let adjustDone = null, adjustPaint = null; let stream = null, timer = 0, steady = 0, last = null, lastT = 0, sm = null, lastOkAt = 0, busy = false, started = Date.now(), closed = false;
+    const close = () => { if (closed) return; closed = true; active = false; clearTimeout(timer); if (stream) stream.getTracks().forEach(t => t.stop()); el.remove(); document.body.classList.remove('scanning'); document.removeEventListener('keydown', onKey); document.removeEventListener('visibilitychange', onVis); if (adjustPaint) window.removeEventListener('resize', adjustPaint); };
     const onKey = e => { if (e.key === 'Escape') close(); }, onVis = () => { if (document.hidden) close(); };
     document.addEventListener('keydown', onKey); document.addEventListener('visibilitychange', onVis);
     el.addEventListener('click', e => {
       const a = e.target.closest('[data-a]'); if (!a) return;
       if (a.dataset.a === 'cancel') close();
       else if (a.dataset.a === 'photo') { close(); opts.onPhoto && opts.onPhoto(); }
+      else if (a.dataset.a === 'use') adjustDone && adjustDone();
+      else if (a.dataset.a === 'retake') { close(); open(opts); }
       else if (a.dataset.a === 'shutter') capture(Date.now() - lastOkAt < 700 ? last : null);
     });
     try {
@@ -248,12 +250,45 @@
       }
       timer = setTimeout(tick, 110);
     }
+    /* after the capture the frame is frozen and the 4 corners can be dragged: whatever the detector got wrong takes a second to fix */
     function capture(res) {
       if (busy || closed) return; busy = true; hint.textContent = 'Captured'; el.classList.add('flash');
       const full = mk(video.videoWidth, video.videoHeight); full.getContext('2d').drawImage(video, 0, 0);
-      let out = full;
-      if (res && res.quad) { try { out = warp(full, shrink(res.quad.map(([x, y]) => [x * full.width, y * full.height]), 0.004), 2400); } catch (e) { out = full; } }
-      close(); opts.onCapture && opts.onCapture(out);
+      clearTimeout(timer); if (stream) stream.getTracks().forEach(t => t.stop());
+      const Q = res && res.quad ? res.quad.map(p => p.slice()) : [[.12, .12], [.88, .12], [.88, .88], [.12, .88]];
+      setTimeout(() => el.classList.remove('flash'), 300);
+      adjust(full, Q, !!(res && res.quad));
+    }
+    function adjust(full, Q, found) {
+      const fr = document.createElement('canvas'); fr.width = full.width; fr.height = full.height; fr.getContext('2d').drawImage(full, 0, 0); fr.className = 'sc-frame';
+      video.style.display = 'none'; el.insertBefore(fr, ov); el.classList.add('adjusting');
+      hint.textContent = found ? 'Drag the corners if needed' : 'Drag the corners onto the card';
+      el.querySelector('.sc-bottom').innerHTML = '<button type="button" class="sc-btn" data-a="retake">Retake</button><button type="button" class="sc-btn sc-use" data-a="use">Use card</button>';
+      const g = () => { const r = el.getBoundingClientRect(), s = Math.min(r.width / full.width, r.height / full.height); return { r, s, ox: (r.width - full.width * s) / 2, oy: (r.height - full.height * s) / 2 }; };
+      const px = () => { const k = g(); return Q.map(([x, y]) => [k.ox + x * full.width * k.s, k.oy + y * full.height * k.s]); };
+      const paint = () => {
+        const k = g(), dpr = window.devicePixelRatio || 1;
+        if (ov.width !== Math.round(k.r.width * dpr) || ov.height !== Math.round(k.r.height * dpr)) { ov.width = Math.round(k.r.width * dpr); ov.height = Math.round(k.r.height * dpr); }
+        const c = ov.getContext('2d'), P = px(); c.setTransform(dpr, 0, 0, dpr, 0, 0); c.clearRect(0, 0, k.r.width, k.r.height);
+        c.beginPath(); P.forEach(([x, y], i) => i ? c.lineTo(x, y) : c.moveTo(x, y)); c.closePath();
+        c.fillStyle = 'rgba(52,199,89,.14)'; c.fill(); c.lineWidth = 3; c.lineJoin = 'round'; c.strokeStyle = 'rgb(52,199,89)'; c.stroke();
+        P.forEach(([x, y]) => { c.beginPath(); c.arc(x, y, 13, 0, 7); c.fillStyle = '#fff'; c.fill(); c.lineWidth = 3; c.strokeStyle = 'rgb(52,199,89)'; c.stroke(); });
+      };
+      let drag = -1;
+      const at = e => { const k = g(); return [(e.clientX - k.r.left - k.ox) / (full.width * k.s), (e.clientY - k.r.top - k.oy) / (full.height * k.s)]; };
+      ov.onpointerdown = e => {
+        const P = px(), k = g(); let best = -1, bd = 50;
+        P.forEach(([x, y], i) => { const d = Math.hypot(x - (e.clientX - k.r.left), y - (e.clientY - k.r.top)); if (d < bd) { bd = d; best = i; } });
+        if (best >= 0) { drag = best; try { ov.setPointerCapture(e.pointerId); } catch (_) { } e.preventDefault(); }
+      };
+      ov.onpointermove = e => { if (drag < 0) return; const [x, y] = at(e); Q[drag] = [Math.min(1, Math.max(0, x)), Math.min(1, Math.max(0, y))]; paint(); };
+      ov.onpointerup = ov.onpointercancel = () => { drag = -1; };
+      adjustDone = () => {
+        let out = full;
+        try { out = warp(full, shrink(Q.map(([x, y]) => [x * full.width, y * full.height]), 0.004), 2400); } catch (e) { out = full; }
+        close(); opts.onCapture && opts.onCapture(out);
+      };
+      window.addEventListener('resize', paint); paint(); adjustPaint = paint;
     }
     tick();
   }
