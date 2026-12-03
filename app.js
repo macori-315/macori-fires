@@ -969,7 +969,7 @@ async function exportXlsx(share) {
 
 /* ---------- OneDrive sync (Microsoft Graph) ---------- */
 const OD = D.onedrive || {};
-const SCOPES = ['Files.ReadWrite', 'User.Read'];
+const SCOPES = ['Files.ReadWrite.All', 'User.Read'];   // .All: the shared folder lives in another person's OneDrive
 let msalApp = null, odAccount = null, odState = 'off', odBusy = false, odDirty = false, odTimer;
 const odEnabled = () => !!(OD.clientId && window.msal);
 function odSet(state, text) {
@@ -994,7 +994,7 @@ async function odInit() {
 function odSignIn() {
   if (!msalApp) return toast('OneDrive is not ready yet – wait a moment and try again');
   toast('Opening Microsoft sign-in…');
-  msalApp.loginRedirect({ scopes: SCOPES }).catch(e => { console.warn(e); toast('Could not open the Microsoft sign-in: ' + (e.errorMessage || e.message || 'unknown error').slice(0, 120)); });
+  msalApp.loginRedirect({ scopes: SCOPES, prompt: 'select_account' }).catch(e => { console.warn(e); toast('Could not open the Microsoft sign-in: ' + (e.errorMessage || e.message || 'unknown error').slice(0, 120)); });
 }
 /* the OneDrive chip (top bar / home) is a button: sign in, retry, or open the settings */
 document.addEventListener('click', e => {
@@ -1011,8 +1011,29 @@ async function odToken() {
 }
 function odQueue() { if (!odEnabled() || !odAccount) return; odDirty = true; clearTimeout(odTimer); odTimer = setTimeout(odSync, 1500); }
 /* ---- sync of the leads between devices: one JSON file (leads without photos) + one small file per card photo ---- */
-const GRAPH = 'https://graph.microsoft.com/v1.0/me/drive/root:/';
-const odPath = (...p) => [OD.folder || 'European Rotors 2026', ...p].join('/').split('/').map(encodeURIComponent).join('/');
+const GV = 'https://graph.microsoft.com/v1.0/';
+const odUrl = (base, ...p) => GV + base + ':/' + p.join('/').split('/').map(encodeURIComponent).join('/');
+/* Everybody signs in with their OWN account. The folder "European Rotors 2026" is shared with them, so it is found
+   (a) in their OneDrive (own folder, or the shared folder added as a shortcut) or (b) in "Shared with me" / search,
+   and then addressed by drive id + item id, which works the same for the owner and for the people it is shared with. */
+const baseKey = () => 'macori.odBase.' + ((odAccount && (odAccount.username || odAccount.homeAccountId)) || '');
+async function odBase(token, fresh) {
+  if (!fresh) { const c = store.get(baseKey(), null); if (c) return c; }
+  const name = OD.folder || 'European Rotors 2026', ref = it => { const r = it.remoteItem || it; return r.id && r.parentReference && r.parentReference.driveId ? `drives/${r.parentReference.driveId}/items/${r.id}` : null; };
+  let base = null;
+  const own = await gfetch(GV + 'me/drive/root:/' + encodeURIComponent(name), token);
+  if (own.ok) base = ref(await own.json());
+  if (!base) {
+    const sh = await gfetch(GV + 'me/drive/sharedWithMe?allowexternal=true', token).catch(() => null);
+    if (sh && sh.ok) { const it = ((await sh.json()).value || []).find(x => x.name === name && (x.folder || (x.remoteItem && x.remoteItem.folder))); if (it) base = ref(it); }
+  }
+  if (!base) {
+    const se = await gfetch(GV + `me/drive/search(q='${encodeURIComponent(name)}')`, token).catch(() => null);
+    if (se && se.ok) { const it = ((await se.json()).value || []).find(x => x.name === name && (x.folder || (x.remoteItem && x.remoteItem.folder))); if (it) base = ref(it); }
+  }
+  if (!base) throw new Error('folder-missing');
+  store.set(baseKey(), base); return base;
+}
 const SYNC_FILE = 'leads-sync.json';
 async function gfetch(url, token, opt = {}) {
   const r = await fetch(url, { ...opt, headers: { Authorization: 'Bearer ' + token, ...(opt.headers || {}) } });
@@ -1034,17 +1055,17 @@ function mergeSets(L, R, tl, tr) {
 }
 const forRemote = l => ({ ...l, card: l.card ? '@' + cardKey(l.card) : null, people: (l.people || []).map(p => ({ ...p, card: p.card ? '@' + cardKey(p.card) : null })) });
 const serializeSet = (ls, tb) => JSON.stringify({ v: 1, leads: ls.map(forRemote).sort((x, y) => x.id < y.id ? -1 : 1), tombs: Object.fromEntries(Object.entries(tb).sort()) });
-async function odSyncLeads(token) {
+async function odSyncLeads(token, base) {
   let tries = 0;
   for (;;) {
     stampLeads(); store.set('macori.leads', leads);
     const ver = localVer;
     // 1) what is in OneDrive now (and its version tag)
     let etag = null, remote = { leads: [], tombs: {} };
-    const meta = await gfetch(GRAPH + odPath(SYNC_FILE), token);
+    const meta = await gfetch(odUrl(base, SYNC_FILE), token);
     if (meta.status === 200) {
       const mj = await meta.json(); etag = mj.eTag || null;
-      let c = await gfetch(GRAPH + odPath(SYNC_FILE) + ':/content', token).catch(() => null);
+      let c = await gfetch(odUrl(base, SYNC_FILE) + ':/content', token).catch(() => null);
       if ((!c || !c.ok) && mj['@microsoft.graph.downloadUrl']) c = await fetch(mj['@microsoft.graph.downloadUrl']);
       if (!c || !c.ok) throw new Error('read ' + (c && c.status));
       remote = JSON.parse(await c.text());
@@ -1054,7 +1075,7 @@ async function odSyncLeads(token) {
     leads.forEach(l => { addHave(l.card); (l.people || []).forEach(p => addHave(p.card)); });
     const need = new Set(); (remote.leads || []).forEach(l => { [l.card, ...(l.people || []).map(p => p.card)].forEach(c => { if (c && c[0] === '@' && !have.has(c.slice(1))) need.add(c.slice(1)); }); });
     for (const k of need) {
-      const r = await gfetch(GRAPH + odPath('cards', k + '.jpg') + ':/content', token); if (!r.ok) throw new Error('card ' + r.status);
+      const r = await gfetch(odUrl(base, 'cards', k + '.jpg') + ':/content', token); if (!r.ok) throw new Error('card ' + r.status);
       have.set(k, await blobToDataUrl(await r.blob()));
     }
     const res = x => x && x[0] === '@' ? have.get(x.slice(1)) || null : x;
@@ -1064,13 +1085,13 @@ async function odSyncLeads(token) {
     // 4) upload new photos, then the lead file (only if something changed), refusing to overwrite a newer version
     for (const l of m.leads) for (const u of [l.card, ...(l.people || []).map(p => p.card)]) {
       if (!u) continue; const k = cardKey(u); if (cardsUp.has(k) || need.has(k)) continue;
-      const r = await gfetch(GRAPH + odPath('cards', k + '.jpg') + ':/content?@microsoft.graph.conflictBehavior=replace', token, { method: 'PUT', headers: { 'Content-Type': 'image/jpeg' }, body: dataUrlToBlob(u) });
+      const r = await gfetch(odUrl(base, 'cards', k + '.jpg') + ':/content?@microsoft.graph.conflictBehavior=replace', token, { method: 'PUT', headers: { 'Content-Type': 'image/jpeg' }, body: dataUrlToBlob(u) });
       if (!r.ok) throw new Error('card upload ' + r.status); cardsUp.add(k); store.set('macori.cardsUp', [...cardsUp]);
     }
     const mine = serializeSet(m.leads, m.tombs);
     let pushed = false;
     if (mine !== serializeSet(rl, remote.tombs || {})) {
-      const put = h => gfetch(GRAPH + odPath(SYNC_FILE) + ':/content?@microsoft.graph.conflictBehavior=replace', token, { method: 'PUT', headers: { 'Content-Type': 'application/json', ...h }, body: mine });
+      const put = h => gfetch(odUrl(base, SYNC_FILE) + ':/content?@microsoft.graph.conflictBehavior=replace', token, { method: 'PUT', headers: { 'Content-Type': 'application/json', ...h }, body: mine });
       let r = await put(etag ? { 'If-Match': etag } : {}).catch(() => put({}));
       if (r.status === 412 || r.status === 409) { if (++tries < 4) continue; throw new Error('sync conflict'); }
       if (!r.ok) throw new Error('write ' + r.status); pushed = true;
@@ -1098,15 +1119,16 @@ async function odSync(pullOnly) {
   odBusy = true; if (!pullOnly) odDirty = false; if (!pullOnly || odState !== 'ok') odSet('sync', 'Syncing with OneDrive…');
   try {
     const token = await odToken();
-    const r = await odSyncLeads(token);
+    let base = await odBase(token), r;
+    try { r = await odSyncLeads(token, base); }
+    catch (e) { if (!/read 404|card 404|Graph 40[34]|write 40[34]/.test(e.message)) throw e; base = await odBase(token, true); r = await odSyncLeads(token, base); }   // the folder moved or the cached id is stale
     if (!pullOnly || r.pushed || r.applied) {
-      const path = odPath(odFileName());
-      const x = await gfetch(`${GRAPH}${path}:/content?@microsoft.graph.conflictBehavior=replace`, token,
+      const x = await gfetch(odUrl(base, odFileName()) + ':/content?@microsoft.graph.conflictBehavior=replace', token,
         { method: 'PUT', headers: { 'Content-Type': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }, body: xlsxBlob() });
       if (!x.ok) throw new Error('Excel ' + x.status);
     }
     odSet('ok', 'Synced ' + new Date().toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }) + ' · ' + leads.length + ' leads');
-  } catch (e) { console.warn(e); if (!pullOnly) odDirty = true; if (odState !== 'auth') odSet('err', 'Not synced – will retry'); }
+  } catch (e) { console.warn(e); if (!pullOnly) odDirty = true; if (odState !== 'auth') odSet('err', e.message === 'folder-missing' ? 'Shared folder not found in your OneDrive' : 'Not synced – will retry'); }
   odBusy = false;
 }
 const odPull = () => { if (odState !== 'auth' && !document.hidden) odSync(true); };
