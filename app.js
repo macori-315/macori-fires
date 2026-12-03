@@ -848,31 +848,62 @@ function emailDialog(l) {
 
 
 /* ---------- Excel ---------- */
+/* Layout: one tidy row per lead (header in row 1 so tools/merge_leads.py keeps working), Macori grey header, level colours,
+   fixed column widths with wrapped text, frozen header + name, filters. Extra sheet with the full follow-up e-mail texts. */
 function workbook() {
   const wb = XLSX.utils.book_new();
   const maxExtra = Math.max(0, ...leads.map(l => peopleOf(l).length));
-  const rows = list => list.map(l => {
-    const r = {
-      'Date': new Date(l.createdAt).toLocaleString('en-GB'),
-      'Lead level': LEVELS[l.level]?.label || l.level,
-      'Name': l.name, 'Company': l.company, 'Job title': l.title, 'Email': l.email, 'Phone': l.phone };
-    for (let k = 0; k < maxExtra; k++) { const p = peopleOf(l)[k] || {}; r[`Contact ${k + 2} – Name`] = p.name || ''; r[`Contact ${k + 2} – Job title`] = p.title || ''; r[`Contact ${k + 2} – Email`] = p.email || ''; r[`Contact ${k + 2} – Phone`] = p.phone || ''; }
-    Object.assign(r, {
-      'Interest / notes': l.notes,
-      'Products': l.products.map(id => prod(id)?.name || id).join(', ')
-    });
-    D.products.forEach(p => r[p.name] = l.products.includes(p.id) ? 'X' : '');
-    r['Follow-up sent'] = l.emailed ? 'Yes' : 'No';
-    return r;
-  });
-  const add = (name, list) => {
-    const ws = XLSX.utils.json_to_sheet(rows(list));
-    ws['!cols'] = [18, 24, 22, 24, 22, 30, 16, ...Array.from({ length: maxExtra }, () => [22, 22, 30, 16]).flat(), 40, 30, ...D.products.map(() => 11), 14].map(w => ({ wch: w }));
-    ws['!autofilter'] = { ref: ws['!ref'] };
+  const GREY = '323E46', RED = 'EA0029', LINE = 'D5DADD', ZEBRA = 'F5F6F7';
+  const LV = { hot: ['FDE3E8', 'B80020'], interested: ['FFF1CC', '7A5800'], curious: ['E6EAED', '3E4A52'] };
+  const border = { top: { style: 'thin', color: { rgb: LINE } }, bottom: { style: 'thin', color: { rgb: LINE } }, left: { style: 'thin', color: { rgb: LINE } }, right: { style: 'thin', color: { rgb: LINE } } };
+  const font = (o = {}) => Object.assign({ name: 'Arial', sz: 10, color: { rgb: '1F262B' } }, o);
+  const base = (i, o = {}) => Object.assign({ font: font(o.font), alignment: Object.assign({ vertical: 'center', wrapText: true }, o.align), border, fill: { fgColor: { rgb: o.fill || (i % 2 ? ZEBRA : 'FFFFFF') } } });
+  // columns: [header, width, value(l), kind]
+  const cols = [
+    ['Date', 17, l => new Date(l.createdAt).toLocaleString('en-GB')],
+    ['Lead level', 21, l => LEVELS[l.level]?.label || l.level, 'level'],
+    ['Name', 24, l => l.name], ['Company', 28, l => l.company], ['Job title', 24, l => l.title],
+    ['Email', 32, l => l.email], ['Phone', 18, l => l.phone]];
+  for (let k = 0; k < maxExtra; k++) {
+    const n = k + 2, g = p => peopleOf(p)[k] || {};
+    cols.push([`Contact ${n} – Name`, 24, l => g(l).name || ''], [`Contact ${n} – Job title`, 22, l => g(l).title || ''], [`Contact ${n} – Email`, 32, l => g(l).email || ''], [`Contact ${n} – Phone`, 18, l => g(l).phone || '']);
+  }
+  cols.push(['Interest / notes', 40, l => l.notes], ['Products', 30, l => l.products.map(id => prod(id)?.name || id).join(', ')]);
+  D.products.forEach(p => cols.push([p.name, 12, l => l.products.includes(p.id) ? '✓' : '', 'tick']));
+  cols.push(['Follow-up sent', 14, l => l.emailed ? 'Yes' : 'No', 'sent'],
+    ['Send follow-up to', 36, l => buildEmail(l).to],
+    ['Follow-up subject', 44, l => buildEmail(l).subject]);
+  const lines = (txt, w) => String(txt == null ? '' : txt).split('\n').reduce((n, t) => n + Math.max(1, Math.ceil(t.length * 1.05 / w)), 0);
+  const sheet = (name, list, extra) => {
+    const hdr = cols.map(c => ({ v: c[0], t: 's', s: { font: font({ bold: true, color: { rgb: 'FFFFFF' }, sz: 10 }), fill: { fgColor: { rgb: GREY } }, alignment: { vertical: 'center', horizontal: c[3] === 'tick' ? 'center' : 'left', wrapText: true }, border: { bottom: { style: 'medium', color: { rgb: RED } }, left: { style: 'thin', color: { rgb: '4A5860' } }, right: { style: 'thin', color: { rgb: '4A5860' } } } } }));
+    const data = list.map((l, i) => cols.map(c => {
+      const v = c[2](l) ?? '', kind = c[3];
+      let o = {};
+      if (kind === 'level') { const [bg, fg] = LV[l.level] || LV.curious; o = { fill: bg, font: { bold: true, color: { rgb: fg } }, align: { horizontal: 'center' } }; }
+      else if (kind === 'tick') o = { font: { bold: true, color: { rgb: RED }, sz: 12 }, align: { horizontal: 'center' } };
+      else if (kind === 'sent') o = l.emailed ? { fill: 'DDF3E4', font: { bold: true, color: { rgb: '1E7A3C' } }, align: { horizontal: 'center' } } : { font: { color: { rgb: '7A858C' } }, align: { horizontal: 'center' } };
+      else if (c[0] === 'Name') o = { font: { bold: true } };
+      return { v: String(v), t: 's', s: base(i, o) };
+    }));
+    const ws = XLSX.utils.aoa_to_sheet([hdr, ...data]);
+    ws['!cols'] = cols.map(c => ({ wch: c[1] }));
+    ws['!rows'] = [{ hpt: 34 }, ...list.map(l => { const n = Math.max(1, ...cols.map(c => lines(c[2](l), c[1] - 1))); return { hpt: Math.min(110, Math.max(24, n * 13 + 8)) }; })];
+    ws['!autofilter'] = { ref: XLSX.utils.encode_range({ s: { r: 0, c: 0 }, e: { r: Math.max(0, list.length), c: cols.length - 1 } }) };
+    ws['!pane'] = { x: 3, y: 1 }; ws['!grid'] = false;   // frozen header + name columns, no grid lines (needs the patched vendor/xlsx.full.min.js)
     XLSX.utils.book_append_sheet(wb, ws, name);
   };
-  add('All leads', leads);
-  ['hot', 'interested', 'curious'].forEach(k => add(LEVELS[k].short, leads.filter(l => l.level === k)));
+  sheet('All leads', leads);
+  ['hot', 'interested', 'curious'].forEach(k => sheet(LEVELS[k].short, leads.filter(l => l.level === k)));
+  // full follow-up e-mail texts, ready to copy
+  const em = [['Lead', 26], ['Company', 26], ['Lead level', 21], ['Send to', 36], ['Subject', 44], ['Message', 90], ['Sent', 10]];
+  const ehdr = em.map(c => ({ v: c[0], t: 's', s: { font: font({ bold: true, color: { rgb: 'FFFFFF' } }), fill: { fgColor: { rgb: GREY } }, alignment: { vertical: 'center', wrapText: true }, border: { bottom: { style: 'medium', color: { rgb: RED } } } } }));
+  const eRows = leads.map((l, i) => { const m = buildEmail(l); return [l.name, l.company, LEVELS[l.level]?.label || l.level, m.to, m.subject, m.body, l.emailed ? 'Yes' : 'No'].map((v, j) => ({ v: String(v || ''), t: 's', s: base(i, { align: { vertical: 'top' }, font: j === 0 ? { bold: true } : {} }) })); });
+  const ews = XLSX.utils.aoa_to_sheet([ehdr, ...eRows]);
+  ews['!cols'] = em.map(c => ({ wch: c[1] }));
+  ews['!rows'] = [{ hpt: 30 }, ...leads.map(l => ({ hpt: Math.min(400, lines(buildEmail(l).body, 95) * 12 + 8) }))];
+  ews['!pane'] = { x: 0, y: 1 }; ews['!grid'] = false;
+  ews['!autofilter'] = { ref: XLSX.utils.encode_range({ s: { r: 0, c: 0 }, e: { r: Math.max(0, leads.length), c: em.length - 1 } }) };
+  XLSX.utils.book_append_sheet(wb, ews, 'Follow-up emails');
   return wb;
 }
 function xlsxBlob() {
