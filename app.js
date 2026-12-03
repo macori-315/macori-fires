@@ -914,7 +914,7 @@ async function odInit() {
   if (!odEnabled()) return;
   try {
     msalApp = new msal.PublicClientApplication({
-      auth: { clientId: OD.clientId, authority: OD.authority || 'https://login.microsoftonline.com/common', redirectUri: location.origin + location.pathname, navigateToLoginRequestUrl: false },
+      auth: { clientId: OD.clientId, authority: OD.authority || 'https://login.microsoftonline.com/common', redirectUri: location.origin + location.pathname.replace(/index\.html$/, ''), navigateToLoginRequestUrl: false },
       cache: { cacheLocation: 'localStorage' } });
     await msalApp.initialize();
     const r = await msalApp.handleRedirectPromise();
@@ -936,7 +936,7 @@ document.addEventListener('click', e => {
   if (odState === 'err' || odState === 'wait') { odDirty = true; odSync(); return toast('Saving to OneDrive…'); }
   $('#btnSettings').click();
 });
-function odSignOut() { if (msalApp && odAccount) { const a = odAccount; odAccount = null; msalApp.logoutRedirect({ account: a, postLogoutRedirectUri: location.origin + location.pathname }); } }
+function odSignOut() { if (msalApp && odAccount) { const a = odAccount; odAccount = null; msalApp.logoutRedirect({ account: a, postLogoutRedirectUri: location.origin + location.pathname.replace(/index\.html$/, '') }); } }
 async function odToken() {
   try { return (await msalApp.acquireTokenSilent({ scopes: SCOPES, account: odAccount })).accessToken; }
   catch (e) { odSet('auth', 'Sign in again to OneDrive'); throw e; }
