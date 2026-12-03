@@ -12,7 +12,7 @@ window.MACORI = {
   "clientId": "aa260f52-06a2-4529-ad8b-cc56f69ed577",
   "folder": "European Rotors 2026",
   "file": "Macori-leads-European-Rotors-2026.xlsx",
-  "authority": "https://login.microsoftonline.com/e6352015-05af-496a-8912-8098acf0d8ce"
+  "authority": "https://login.microsoftonline.com/1c35f031-c34a-4c94-9104-ef39e334b9e0"
  },
  "corporateVideo": {
   "type": "youtube",
