@@ -20,11 +20,26 @@ const store = {
 };
 let leads = store.get('macori.leads', []);
 let settings = store.get('macori.settings', { name: '', role: '', bcc: '', phone: '', device: '' });
-/* One Excel per device: the file name carries a device label so devices never overwrite each other. */
+/* Multi-device sync: every lead carries `updatedAt`; deleted leads leave a tombstone. Both are maintained here, so the many places that edit leads need no changes. */
 function deviceId() { let id = store.get('macori.deviceId', ''); if (!id) { id = Math.random().toString(36).slice(2, 6); store.set('macori.deviceId', id); } return id; }
-function deviceLabel() { const t = (settings.device || '').trim().replace(/[\\/:*?"<>|#%~]+/g, ' ').replace(/\s+/g, '-').replace(/^-+|-+$/g, ''); return t || ('device-' + deviceId()); }
-function odFileName() { const base = (OD.file || 'Macori-leads.xlsx').replace(/\.xlsx$/i, ''); return base + '-' + deviceLabel() + '.xlsx'; }
-const saveLeads = () => { store.set('macori.leads', leads); updateCount(); odQueue(); };
+function odFileName() { return OD.file || 'Macori-leads.xlsx'; }   // one shared Excel with all leads
+const hashStr = s => { let h = 5381, g = 52711; for (let i = 0; i < s.length; i++) { const c = s.charCodeAt(i); h = ((h << 5) + h + c) | 0; g = (Math.imul(g, 33) ^ c) | 0; } return (h >>> 0).toString(36) + (g >>> 0).toString(36) + '-' + s.length.toString(36); };
+const cardSig = s => s ? s.length + ':' + s.slice(60, 120) + s.slice(-60) : '';
+const leadHash = l => hashStr(JSON.stringify({ ...l, updatedAt: 0, card: cardSig(l.card), people: (l.people || []).map(p => ({ ...p, card: cardSig(p.card) })) }));
+let stamps = store.get('macori.stamps', {}), tombs = store.get('macori.tombs', {}), localVer = 0;
+function stampLeads() {
+  const now = new Date().toISOString(), ids = new Set();
+  leads.forEach(l => {
+    ids.add(l.id); const h = leadHash(l);
+    if (stamps[l.id] === undefined && !l.updatedAt) l.updatedAt = l.createdAt || now;
+    else if (stamps[l.id] !== h) { l.updatedAt = now; delete tombs[l.id]; }
+    stamps[l.id] = h;
+  });
+  Object.keys(stamps).forEach(id => { if (!ids.has(id)) { tombs[id] = now; delete stamps[id]; } });
+  const cut = new Date(Date.now() - 45 * 864e5).toISOString(); Object.keys(tombs).forEach(id => { if (tombs[id] < cut) delete tombs[id]; });
+  store.set('macori.stamps', stamps); store.set('macori.tombs', tombs);
+}
+const saveLeads = () => { localVer++; stampLeads(); store.set('macori.leads', leads); updateCount(); odQueue(); };
 const updateCount = () => document.querySelectorAll('.leadCountN').forEach(e => { e.textContent = leads.length; });
 
 let toastT;
@@ -687,7 +702,7 @@ function leadsView() {
     </div>` : '';
   view.innerHTML = `
     <div class="row"><h1 style="margin:0">Leads</h1><span class="spacer"></span>
-      ${odEnabled() && odAccount ? `<button class="btn dark" id="odNow">Save to OneDrive now</button>` : ''}
+      ${odEnabled() && odAccount ? `<button class="btn dark" id="odNow">Sync with OneDrive now</button>` : ''}
       <button class="btn ${odEnabled() && odAccount ? '' : 'dark'}" id="xl" ${leads.length ? '' : 'disabled'}>Excel – share / save</button>
       <button class="btn" id="xlDl" ${leads.length ? '' : 'disabled'}>Download .xlsx</button>
       ${leads.length >= 2 ? `<button class="btn ${mergeMode ? 'dark' : ''}" id="mergeBtn">${mergeMode ? 'Done' : 'Group leads'}</button>` : ''}
@@ -722,7 +737,7 @@ function leadsView() {
   view.querySelectorAll('[data-flevel]').forEach(b => b.addEventListener('click', () => { leadFilter.level = (leadFilter.level === b.dataset.flevel ? 'all' : b.dataset.flevel); leadsView(); }));
   view.querySelectorAll('[data-fstatus]').forEach(b => b.addEventListener('click', () => { leadFilter.status = b.dataset.fstatus; leadsView(); }));
   view.querySelectorAll('[data-fprod]').forEach(b => b.addEventListener('click', () => { leadFilter.product = b.dataset.fprod; leadsView(); }));
-  if ($('#odNow')) $('#odNow').onclick = () => { odDirty = true; odSync(); toast('Saving to OneDrive…'); };
+  if ($('#odNow')) $('#odNow').onclick = () => { odDirty = true; odSync(); toast('Syncing…'); };
   if ($('#xl')) { $('#xl').onclick = () => exportXlsx(true); $('#xlDl').onclick = () => exportXlsx(false); }
   const bk = $('#bk'); if (bk) bk.onclick = e => { e.preventDefault(); download(new Blob([JSON.stringify({ leads, settings }, null, 1)], { type: 'application/json' }), 'macori-leads-backup.json'); };
   $('#rs').onclick = e => { e.preventDefault(); $('#rsFile').click(); };
@@ -971,8 +986,8 @@ async function odInit() {
     await msalApp.initialize();
     const r = await msalApp.handleRedirectPromise();
     if (r && r.account) msalApp.setActiveAccount(r.account);
-    odAccount = msalApp.getActiveAccount() || msalApp.getAllAccounts()[0] || null;
-    if (odAccount) { msalApp.setActiveAccount(odAccount); odSet('ok', 'OneDrive connected'); odDirty = true; odSync(); }
+    odAccount = msalApp.getActiveAccount() || msalApp.getAllAccounts()[0] || (window.__odTest ? { homeAccountId: 'test' } : null);
+    if (odAccount) { if (msalApp.getAllAccounts().length) msalApp.setActiveAccount(odAccount); odSet('ok', 'OneDrive connected'); odDirty = true; odSync(); }
     else odSet('off', 'Sign in to OneDrive');
   } catch (e) { console.warn(e); odSet('err', 'OneDrive sign-in failed'); }
 }
@@ -985,32 +1000,120 @@ function odSignIn() {
 document.addEventListener('click', e => {
   if (!e.target.closest('.odStatus') || !odEnabled()) return;
   if (!odAccount || odState === 'auth') return odSignIn();
-  if (odState === 'err' || odState === 'wait') { odDirty = true; odSync(); return toast('Saving to OneDrive…'); }
+  if (odState === 'err' || odState === 'wait') { odDirty = true; odSync(); return toast('Syncing…'); }
   $('#btnSettings').click();
 });
 function odSignOut() { if (msalApp && odAccount) { const a = odAccount; odAccount = null; msalApp.logoutRedirect({ account: a, postLogoutRedirectUri: location.origin + location.pathname.replace(/index\.html$/, '') }); } }
 async function odToken() {
+  if (window.__odTest) return 'test-token';
   try { return (await msalApp.acquireTokenSilent({ scopes: SCOPES, account: odAccount })).accessToken; }
   catch (e) { odSet('auth', 'Sign in again to OneDrive'); throw e; }
 }
 function odQueue() { if (!odEnabled() || !odAccount) return; odDirty = true; clearTimeout(odTimer); odTimer = setTimeout(odSync, 1500); }
-async function odSync() {
+/* ---- sync of the leads between devices: one JSON file (leads without photos) + one small file per card photo ---- */
+const GRAPH = 'https://graph.microsoft.com/v1.0/me/drive/root:/';
+const odPath = (...p) => [OD.folder || 'European Rotors 2026', ...p].join('/').split('/').map(encodeURIComponent).join('/');
+const SYNC_FILE = 'leads-sync.json';
+async function gfetch(url, token, opt = {}) {
+  const r = await fetch(url, { ...opt, headers: { Authorization: 'Bearer ' + token, ...(opt.headers || {}) } });
+  return r;
+}
+const dataUrlToBlob = u => { const [h, b] = u.split(','), mime = (h.match(/:(.*?);/) || [])[1] || 'image/jpeg', bin = atob(b), arr = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) arr[i] = bin.charCodeAt(i); return new Blob([arr], { type: mime }); };
+const blobToDataUrl = b => new Promise((res, rej) => { const f = new FileReader(); f.onload = () => res(f.result); f.onerror = rej; f.readAsDataURL(b); });
+const cardKeys = new Map();   // dataURL -> file key (memo)
+const cardKey = u => { let k = cardKeys.get(u); if (!k) { k = hashStr(u); cardKeys.set(u, k); } return k; };
+const cardsUp = new Set(store.get('macori.cardsUp', []));
+/* merge two lead sets: per lead the newest `updatedAt` wins; a delete wins over an older edit */
+function mergeSets(L, R, tl, tr) {
+  const tomb = { ...tr }; Object.keys(tl).forEach(id => { if (!tomb[id] || tl[id] > tomb[id]) tomb[id] = tl[id]; });
+  const by = new Map(); [...R, ...L].forEach(l => { const o = by.get(l.id); if (!o || (l.updatedAt || '') > (o.updatedAt || '')) by.set(l.id, l); });
+  const out = [];
+  by.forEach((l, id) => { if (tomb[id] && tomb[id] >= (l.updatedAt || '')) return; delete tomb[id]; out.push(l); });
+  out.sort((x, y) => (y.createdAt || '').localeCompare(x.createdAt || ''));
+  return { leads: out, tombs: tomb };
+}
+const forRemote = l => ({ ...l, card: l.card ? '@' + cardKey(l.card) : null, people: (l.people || []).map(p => ({ ...p, card: p.card ? '@' + cardKey(p.card) : null })) });
+const serializeSet = (ls, tb) => JSON.stringify({ v: 1, leads: ls.map(forRemote).sort((x, y) => x.id < y.id ? -1 : 1), tombs: Object.fromEntries(Object.entries(tb).sort()) });
+async function odSyncLeads(token) {
+  let tries = 0;
+  for (;;) {
+    stampLeads(); store.set('macori.leads', leads);
+    const ver = localVer;
+    // 1) what is in OneDrive now (and its version tag)
+    let etag = null, remote = { leads: [], tombs: {} };
+    const meta = await gfetch(GRAPH + odPath(SYNC_FILE), token);
+    if (meta.status === 200) {
+      const mj = await meta.json(); etag = mj.eTag || null;
+      let c = await gfetch(GRAPH + odPath(SYNC_FILE) + ':/content', token).catch(() => null);
+      if ((!c || !c.ok) && mj['@microsoft.graph.downloadUrl']) c = await fetch(mj['@microsoft.graph.downloadUrl']);
+      if (!c || !c.ok) throw new Error('read ' + (c && c.status));
+      remote = JSON.parse(await c.text());
+    } else if (meta.status !== 404) throw new Error('Graph ' + meta.status);
+    // 2) photos we do not have yet
+    const have = new Map(); const addHave = u => { if (u) have.set(cardKey(u), u); };
+    leads.forEach(l => { addHave(l.card); (l.people || []).forEach(p => addHave(p.card)); });
+    const need = new Set(); (remote.leads || []).forEach(l => { [l.card, ...(l.people || []).map(p => p.card)].forEach(c => { if (c && c[0] === '@' && !have.has(c.slice(1))) need.add(c.slice(1)); }); });
+    for (const k of need) {
+      const r = await gfetch(GRAPH + odPath('cards', k + '.jpg') + ':/content', token); if (!r.ok) throw new Error('card ' + r.status);
+      have.set(k, await blobToDataUrl(await r.blob()));
+    }
+    const res = x => x && x[0] === '@' ? have.get(x.slice(1)) || null : x;
+    const rl = (remote.leads || []).map(l => ({ ...l, card: res(l.card), people: (l.people || []).map(p => ({ ...p, card: res(p.card) })) }));
+    // 3) merge
+    const m = mergeSets(leads, rl, tombs, remote.tombs || {});
+    // 4) upload new photos, then the lead file (only if something changed), refusing to overwrite a newer version
+    for (const l of m.leads) for (const u of [l.card, ...(l.people || []).map(p => p.card)]) {
+      if (!u) continue; const k = cardKey(u); if (cardsUp.has(k) || need.has(k)) continue;
+      const r = await gfetch(GRAPH + odPath('cards', k + '.jpg') + ':/content?@microsoft.graph.conflictBehavior=replace', token, { method: 'PUT', headers: { 'Content-Type': 'image/jpeg' }, body: dataUrlToBlob(u) });
+      if (!r.ok) throw new Error('card upload ' + r.status); cardsUp.add(k); store.set('macori.cardsUp', [...cardsUp]);
+    }
+    const mine = serializeSet(m.leads, m.tombs);
+    let pushed = false;
+    if (mine !== serializeSet(rl, remote.tombs || {})) {
+      const put = h => gfetch(GRAPH + odPath(SYNC_FILE) + ':/content?@microsoft.graph.conflictBehavior=replace', token, { method: 'PUT', headers: { 'Content-Type': 'application/json', ...h }, body: mine });
+      let r = await put(etag ? { 'If-Match': etag } : {}).catch(() => put({}));
+      if (r.status === 412 || r.status === 409) { if (++tries < 4) continue; throw new Error('sync conflict'); }
+      if (!r.ok) throw new Error('write ' + r.status); pushed = true;
+    }
+    // 5) take over the merged result locally (unless the user changed something meanwhile: then run again)
+    const changedLocal = serializeSet(m.leads, m.tombs) !== serializeSet(leads, tombs);
+    if (ver !== localVer) { odDirty = true; return { pushed, applied: false }; }
+    if (changedLocal) {
+      leads = m.leads; tombs = m.tombs; stamps = {}; leads.forEach(l => { stamps[l.id] = leadHash(l); });
+      store.set('macori.leads', leads); store.set('macori.stamps', stamps); store.set('macori.tombs', tombs); updateCount(); refreshAfterSync();
+    }
+    return { pushed, applied: changedLocal };
+  }
+}
+function refreshAfterSync() {
+  if ($('#dlg').open || mergeMode) return;
+  const h = location.hash;
+  if (h === '#leads') leadsView();
+  else if (h.startsWith('#contact-')) { const id = h.slice(9); if (leads.some(l => l.id === id)) contactView(id); }
+}
+async function odSync(pullOnly) {
   if (!odEnabled() || !odAccount) return;
-  if (odBusy) { odDirty = true; return; }
-  if (!navigator.onLine) { odDirty = true; odSet('wait', 'Waiting for connection – will save later'); return; }
-  odBusy = true; odDirty = false; odSet('sync', 'Saving to OneDrive…');
+  if (odBusy) { if (!pullOnly) odDirty = true; return; }
+  if (!navigator.onLine) { if (!pullOnly) { odDirty = true; odSet('wait', 'Waiting for connection – will sync later'); } return; }
+  odBusy = true; if (!pullOnly) odDirty = false; if (!pullOnly || odState !== 'ok') odSet('sync', 'Syncing with OneDrive…');
   try {
     const token = await odToken();
-    const path = [OD.folder || 'European Rotors 2026', odFileName()].map(encodeURIComponent).join('/');
-    const r = await fetch(`https://graph.microsoft.com/v1.0/me/drive/root:/${path}:/content?@microsoft.graph.conflictBehavior=replace`,
-      { method: 'PUT', headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }, body: xlsxBlob() });
-    if (!r.ok) throw new Error('Graph ' + r.status);
-    odSet('ok', 'Saved to OneDrive ' + new Date().toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }));
-  } catch (e) { console.warn(e); odDirty = true; if (odState !== 'auth') odSet('err', 'Not saved to OneDrive – will retry'); }
+    const r = await odSyncLeads(token);
+    if (!pullOnly || r.pushed || r.applied) {
+      const path = odPath(odFileName());
+      const x = await gfetch(`${GRAPH}${path}:/content?@microsoft.graph.conflictBehavior=replace`, token,
+        { method: 'PUT', headers: { 'Content-Type': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }, body: xlsxBlob() });
+      if (!x.ok) throw new Error('Excel ' + x.status);
+    }
+    odSet('ok', 'Synced ' + new Date().toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }) + ' · ' + leads.length + ' leads');
+  } catch (e) { console.warn(e); if (!pullOnly) odDirty = true; if (odState !== 'auth') odSet('err', 'Not synced – will retry'); }
   odBusy = false;
 }
+const odPull = () => { if (odState !== 'auth' && !document.hidden) odSync(true); };
+document.addEventListener('visibilitychange', () => { if (!document.hidden) odPull(); });
+setInterval(odPull, 40000);
 window.addEventListener('online', () => { if (odDirty) odSync(); });
-setInterval(() => { if (odDirty && odState !== 'auth' && !odBusy) odSync(); }, 60000);
+setInterval(() => { if (odDirty && odState !== 'auth' && !odBusy) odSync(); }, 20000);
 
 /* ---------- dialogs ---------- */
 function confirmDlg(title, text, ok) {
@@ -1023,7 +1126,7 @@ $('#btnSettings').addEventListener('click', () => {
   const d = $('#dlg');
   d.innerHTML = `<h2>Settings</h2><p class="muted">Used to sign the follow-up emails.</p>
     <div class="form" style="grid-template-columns:1fr">
-      <div class="field"><label class="lbl">Device name (e.g. iPad stand, iPhone Marta) – names the Excel file</label><input id="sDevice" type="text" value="${esc(settings.device || '')}" placeholder="device-${deviceId()}"></div>
+      <div class="field"><label class="lbl">Device name (optional, e.g. iPad stand, iPhone Marta)</label><input id="sDevice" type="text" value="${esc(settings.device || '')}" placeholder="device-${deviceId()}"></div>
       <div class="field"><label class="lbl">Your name</label><input id="sName" type="text" value="${esc(settings.name)}"></div>
       <div class="field"><label class="lbl">Your role</label><input id="sRole" type="text" value="${esc(settings.role)}"></div>
       <div class="field"><label class="lbl">Your phone</label><input id="sPhone" type="tel" value="${esc(settings.phone)}"></div>
@@ -1031,14 +1134,14 @@ $('#btnSettings').addEventListener('click', () => {
       <label class="chip" style="display:block"><input type="checkbox" id="sLogos" ${settings.logos === false ? '' : 'checked'}><span>Show company logos <small class="muted" style="font-weight:400">(looks up the icon of the e-mail domain online)</small></span></label>
     </div>
     <h3 style="margin-top:18px">OneDrive</h3>
-    <p class="muted small" id="odInfo">${odEnabled() ? esc(odText || 'Not signed in') + `. Leads are saved automatically to “${esc(OD.folder || 'European Rotors 2026')}” as ${esc(odFileName())}.` : 'Automatic OneDrive saving is not configured in this version.'}</p>
-    ${odEnabled() ? `<div class="row">${odAccount ? `<button class="btn small" value="odnow">Save now</button><button class="btn small" value="odout">Sign out</button>` : `<button class="btn small dark" value="odin">Sign in to OneDrive</button>`}</div>` : ''}
+    <p class="muted small" id="odInfo">${odEnabled() ? esc(odText || 'Not signed in') + `. Leads are synced between all devices signed in to this OneDrive (folder “${esc(OD.folder || 'European Rotors 2026')}”); the Excel ${esc(odFileName())} always holds all leads.` : 'Automatic OneDrive saving is not configured in this version.'}</p>
+    ${odEnabled() ? `<div class="row">${odAccount ? `<button class="btn small" value="odnow">Sync now</button><button class="btn small" value="odout">Sign out</button>` : `<button class="btn small dark" value="odin">Sign in to OneDrive</button>`}</div>` : ''}
     <div class="row" style="justify-content:flex-end;margin-top:18px"><button class="btn" value="no">Close</button><button class="btn primary" value="yes">Save</button></div>`;
   d.onclick = e => {
     const v = e.target.tagName === 'BUTTON' ? e.target.value : ''; if (!v) return;
     if (v === 'odin') return odSignIn();
     if (v === 'odout') return odSignOut();
-    if (v === 'odnow') { odDirty = true; odSync(); toast('Saving to OneDrive…'); return; }
+    if (v === 'odnow') { odDirty = true; odSync(); toast('Syncing…'); return; }
     if (v === 'yes') { settings = { device: $('#sDevice').value.trim(), name: $('#sName').value.trim(), role: $('#sRole').value.trim(), phone: $('#sPhone').value.trim(), bcc: $('#sBcc').value.trim(), logos: $('#sLogos').checked }; store.set('macori.settings', settings); toast('Settings saved'); odQueue(); }
     d.close();
   };

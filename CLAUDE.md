@@ -14,14 +14,12 @@ Installable web app (PWA) for an iPad at the Macori stand. English UI. Static fi
 - Leads list grouped by level, editable. The Total/Hot/Interested/Curious boxes are filters. "Group leads" merges separately-created leads into one (suggests leads with the same company; Undo banner). Follow-up email draft per lead (mailto, editable dialog with Copy). "Sent" is never automatic: after Open in Mail / Copy the app asks "Did you send the email?" when the user is back; "Mark as sent / not sent" buttons on the list and contact page.
 - Excel export (`vendor/xlsx.full.min.js` = xlsx-js-style 1.2.0, a SheetJS fork with cell styles; patched to write frozen panes / hidden gridlines via `ws['!pane']`, `ws['!grid']`): sheets "All leads", "Hot", "Interested", "Curious" (Macori grey header, level colours, fixed widths, header in row 1 for `merge_leads.py`, columns "Send follow-up to" and "Follow-up subject") plus "Follow-up emails" with the full texts.
 - After a card scan the lines read are shown as chips: tap one or more and choose Name / Job title / Company to fix wrong fields.
-- OneDrive auto-save (Microsoft Graph + MSAL, `vendor/msal-browser.min.js`): uploads the workbook to
-  `OneDrive/European Rotors 2026/Macori-leads-European-Rotors-2026.xlsx` after every change. Needs
-  `onedrive.clientId` in `data.js` (Entra app registration, SPA redirect URI = the Pages URL; scopes Files.ReadWrite, User.Read). Empty clientId = feature hidden.
+- OneDrive sync between devices (Microsoft Graph + MSAL, `vendor/msal-browser.min.js`): all devices signed in to the same OneDrive share the leads. Folder `OneDrive/European Rotors 2026/`: `leads-sync.json` (all leads + tombstones of deleted ones, photos replaced by `@key`), `cards/<key>.jpg` (card photos, uploaded once), and `Macori-leads-European-Rotors-2026.xlsx` (one Excel with all leads, rewritten after every change). Each lead has `updatedAt` (set in `saveLeads` → `stampLeads`); merge = newest `updatedAt` wins, a newer delete wins over an older edit. Sync runs on open, after each change (1.5 s), when the app returns to the foreground and every 40 s. Writes use `If-Match` (eTag) so devices never overwrite each other; offline changes sync later. Needs `onedrive.clientId` in `data.js` (SPA redirect URI = `https://macori-315.github.io/macori-fires/`; scopes Files.ReadWrite, User.Read). Test hook: `window.__odTest = true` skips the Microsoft sign-in (used with mocked Graph routes).
 - Offline: `sw.js` precaches the app, vendor files and images. **Bump `V` in `sw.js` on every change and add new
   image/file paths to its precache list**, otherwise iPads keep the old version.
 
 ## Tools
-- `tools/merge_leads.py` (+ `tools/LEEME-merge.md`): merges the per-device OneDrive Excel files (`Macori-leads-European-Rotors-2026-<device>.xlsx`) into one `...-MERGED.xlsx`. Run on a PC/Mac with OneDrive synced. Not part of the PWA.
+- `tools/merge_leads.py` (+ `tools/LEEME-merge.md`): legacy, only for old per-device Excel files (`...-<device>.xlsx`); no longer needed now that devices sync.
 
 ## Files
 - `card.js` – business-card OCR lines -> fields (pure, also runs in Node for tests).
